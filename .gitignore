@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# 测试产物
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+allure-results/
+allure-report/
+*.log
+
+# 数据库文件
+*.db
+*.sqlite3
+
+# Node / 前端
+node_modules/
+dist/
+.vite/
+
+# IDE 与系统文件
+.idea/
+.vscode/
+.DS_Store
+
+# 本地配置与敏感信息
+.env
+.env.*
+config.local.*
