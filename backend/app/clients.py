@@ -24,6 +24,7 @@ VLM_TEXT_CANDIDATES = (
 
 
 def build_headers(config) -> dict:
+    """按配置拼请求头：额外头 + 鉴权头（auth_prefix + api_key）。"""
     headers = {"Content-Type": "application/json"}
     if config.extra_headers:
         try:
@@ -38,6 +39,7 @@ def build_headers(config) -> dict:
 
 
 def render_template(template: str, variables: dict) -> dict:
+    """把模板里的 {{变量}} 替换后解析成 JSON；模板错误时抛 RuntimeError。"""
     text = template
     for key, value in variables.items():
         text = text.replace("{{" + key + "}}", str(value))
@@ -51,6 +53,7 @@ def render_template(template: str, variables: dict) -> dict:
 
 
 def _split_path(path: str) -> list[str]:
+    """把 `data[0].url` 拆成 ["data", "0", "url"]，供 dig 逐层取值。"""
     tokens = []
     for part in re.findall(r"[^.\[\]]+|\[\d+\]", str(path)):
         tokens.append(part[1:-1] if part.startswith("[") else part)
@@ -76,6 +79,7 @@ def dig(data: Any, path: str) -> Any:
 
 
 def extract_value(body: Any, path: str, candidates: tuple[str, ...]) -> Any:
+    """先按用户配置的 path 取，取不到再依次试内置候选路径。"""
     if path:
         value = dig(body, path)
         if value not in (None, ""):
@@ -94,6 +98,7 @@ def _judge_user_text(
     assertions_text: str,
     case_type: str,
 ) -> str:
+    """拼出发给打分模型的 user 文本：规则 + 待检描述 + 断言清单 + 输出格式要求。"""
     return (
         f"【评测 Prompt】\n{eval_prompt}\n\n"
         f"【评分规则】\n{score_rule}\n\n"
@@ -109,6 +114,11 @@ def _judge_user_text(
 
 
 def _vlm_payload(config, variables: dict) -> dict:
+    """构造打分请求体：有模板用模板，否则用 OpenAI 多模态默认格式。
+
+    默认格式：system 放评测提示词与规则，user 放文字 + 参考图 + 生成图；
+    配置了模型名时补 model 字段；image_mode=base64 时先把图片下载并转 data URL。
+    """
     if config.request_template.strip():
         return render_template(config.request_template, variables)
     ref_url = variables["ref_img_url"]
@@ -171,6 +181,7 @@ def _image_data_url(url: str) -> str:
 
 
 def _post(config, payload: dict) -> requests.Response:
+    """统一的 POST：统一带超时、请求头与本机免代理。"""
     return requests.post(
         config.api_url,
         json=payload,

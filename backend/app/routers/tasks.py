@@ -21,6 +21,7 @@ router = APIRouter(prefix="/task", tags=["task"])
 
 
 def _task_dict(task: TestTask, non_danger: int = 0, danger: int = 0, judged: int = 0) -> dict:
+    """任务列表/详情共用的结构，附带非危险条数、危险条数与已判定条数。"""
     return {
         "id": task.id,
         "task_name": task.task_name,
@@ -39,6 +40,7 @@ def _task_dict(task: TestTask, non_danger: int = 0, danger: int = 0, judged: int
 
 
 def _case_map(db: Session, rows: list[TestResult]) -> dict[int, TestCase]:
+    """批量取用例，避免逐条查询（N+1）。"""
     case_ids = {row.case_id for row in rows if row.case_id}
     if not case_ids:
         return {}
@@ -54,6 +56,7 @@ def create_task(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
+    """创建任务：校验用例归属与接口配置，先插占位结果，再交给后台线程执行。"""
     if not body.task_name.strip():
         raise HTTPException(status_code=400, detail="任务名不能为空")
     if db.get(EvaluatorVersion, body.evaluator_version_id) is None:
@@ -135,6 +138,7 @@ def list_tasks(db: Session = Depends(get_db)):
     buckets = defaultdict(lambda: {"non_danger": 0, "danger": 0, "judged": 0})
     for task_id, raw, case_type in rows:
         bucket = buckets[task_id]
+        # 已判定 = 模型原始返回非空；危险用例单独计数，不混进普通通过率
         if (raw or "").strip():
             bucket["judged"] += 1
         if case_type == "danger":

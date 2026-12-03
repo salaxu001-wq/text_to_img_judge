@@ -70,6 +70,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
 
+// 版本列表、视图模式（卡片/书架）、两个弹窗（详情 / 新建）的开关与表单
 const versions = ref([])
 const loading = ref(false)
 const viewMode = ref('card')
@@ -79,6 +80,7 @@ const saving = ref(false)
 const detail = ref({})
 const dialogTitle = ref('新建评估器版本')
 
+// 新建与复制共用同一个表单结构
 const emptyForm = () => ({
   version_name: '',
   prompt_content: '',
@@ -87,6 +89,7 @@ const emptyForm = () => ({
 })
 const form = reactive(emptyForm())
 
+// 拉取全部评估器版本（后端按 id 倒序，最新版本在最前）
 async function load() {
   loading.value = true
   try {
@@ -96,17 +99,20 @@ async function load() {
   }
 }
 
+// 点击卡片：弹窗展示完整的提示词与评分规则
 function showDetail(item) {
   detail.value = item
   detailVisible.value = true
 }
 
+// 新建：清空表单后打开弹窗
 function openDialog() {
   dialogTitle.value = '新建评估器版本'
   Object.assign(form, emptyForm())
   visible.value = true
 }
 
+// 复制：把当前版本内容带进新建表单，版本名追加「-副本」后缀
 function copyVersion(item) {
   detailVisible.value = false
   dialogTitle.value = `复制 ${item.version_name}`
@@ -119,6 +125,7 @@ function copyVersion(item) {
   visible.value = true
 }
 
+// 保存新版本；版本名必填，前后空格会去掉
 async function submit() {
   if (!form.version_name.trim()) {
     ElMessage.warning('请填写版本名')

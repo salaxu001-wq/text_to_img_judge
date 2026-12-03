@@ -22,6 +22,7 @@ REQUIRED_COLUMNS = {"case_uid", "prompt"}
 
 
 def _case_dict(case: TestCase) -> dict:
+    """ORM 对象 → 前端结构：断言解析成数组，标注字段解析成 JSON。"""
     try:
         assertions = normalize_assertions(case.assertions, case.case_type)
     except ValueError:
@@ -68,6 +69,7 @@ def _prepare_assertions(value, case_type: str) -> tuple[str, int]:
 
 
 def _prepare_expected_assertions(value, count: int) -> str:
+    """整理人工标注的断言结果：按断言顺序对齐，长度不足补空，非法值置空。"""
     if value is None or value == "":
         return ""
     if isinstance(value, str):
@@ -89,6 +91,7 @@ def _prepare_expected_assertions(value, count: int) -> str:
 
 
 def _prepare_expected_levels(value) -> str:
+    """整理人工标注的三维档位，只保留合法档位；全空则存空串。"""
     if value is None or value == "":
         return ""
     if isinstance(value, str):
@@ -110,6 +113,11 @@ def _prepare_expected_levels(value) -> str:
 
 
 def _validate_payload(body: CaseIn, db: Session, exclude_id: int | None = None) -> dict:
+    """校验并规整新增/编辑入参，返回可直接写库的字段字典。
+
+    唯一性只在“未删除”的用例之间校验，删除后可复用同名 case_uid；
+    编辑时用 exclude_id 排除自身，避免改其他字段时误报重复。
+    """
     if db.get(EvaluatorVersion, body.evaluator_version_id) is None:
         raise HTTPException(status_code=400, detail="评估器版本不存在")
     case_uid = body.case_uid.strip()
@@ -222,6 +230,7 @@ async def upload_cases(
     ev_id: int = Form(...),
     db: Session = Depends(get_db),
 ):
+    """CSV 批量导入：按 case_uid 去重，任一行非法则整体回滚。"""
     if db.get(EvaluatorVersion, ev_id) is None:
         raise HTTPException(status_code=400, detail="评估器版本不存在")
 

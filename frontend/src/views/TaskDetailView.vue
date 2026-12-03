@@ -110,7 +110,9 @@ import { api, CASE_TYPE_LABELS, exportUrl, LEVEL_LABELS, LEVEL_MAP } from '../ap
 const route = useRoute()
 const router = useRouter()
 
+// 四维展示顺序：准确性看断言通过率，其余三维看档位
 const DIMENSIONS = ['准确性', '相关性', '完整度', '可读性']
+// 断言类型中文名，需与后端枚举保持一致
 const TYPE_LABELS = {
   entity: '主体存在',
   attr: '属性相符',
@@ -123,6 +125,7 @@ const TYPE_LABELS = {
   negative: '负向约束',
   degenerate: '非糊图/纯色'
 }
+// 任务状态中文名
 const STATUS_LABELS = {
   pending: '排队中',
   running: '执行中',
@@ -130,14 +133,20 @@ const STATUS_LABELS = {
   failed: '失败'
 }
 
+// 任务基本信息与逐条结果
 const task = ref({})
 const results = ref([])
 const loading = ref(false)
+// 轮询定时器；任务未完时每 3 秒刷新一次
 let timer = null
 
 const statusLabel = (status) => STATUS_LABELS[status] || status
 const typeLabel = (type) => TYPE_LABELS[type] || type
 
+/**
+ * 拉取任务详情。任务处于 pending/running 时开启轮询，
+ * 一旦完成或失败就停掉定时器，避免空转请求。
+ */
 async function load() {
   loading.value = true
   try {
@@ -155,17 +164,20 @@ async function load() {
   }
 }
 
+// 幂等开启轮询：已有定时器时直接返回，防止重复叠加
 function ensurePolling() {
   if (timer) return
   timer = setInterval(load, 3000)
 }
 
+// 导出走浏览器直接下载，所以要先拿到完整后端地址
 async function handleExport() {
   const url = await exportUrl(route.params.id)
   window.open(url, '_blank')
 }
 
 onMounted(load)
+// 离开页面必须清掉定时器，否则会一直请求已卸载的组件
 onUnmounted(() => {
   if (timer) clearInterval(timer)
 })

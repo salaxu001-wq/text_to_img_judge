@@ -160,6 +160,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api, CASE_TYPE_LABELS } from '../api'
 
+// 断言类型枚举：后端只接受这些值（不是 quantity，数量类用 count），填错会 400
 const TYPE_LABELS = {
   entity: '主体存在',
   attr: '属性相符',
@@ -173,8 +174,10 @@ const TYPE_LABELS = {
   degenerate: '非糊图/纯色'
 }
 
+// 人工标注的三个维度，统计页按同名维度对齐算一致率
 const DIMENSIONS = ['相关性', '完整度', '可读性']
 
+// 页面状态：版本下拉、当前版本下的用例、表格多选、弹窗开关
 const versions = ref([])
 const evId = ref(null)
 const cases = ref([])
@@ -183,8 +186,10 @@ const loading = ref(false)
 const visible = ref(false)
 const saving = ref(false)
 
+// 维度标注的初始值：空字符串表示“未标注”，提交时会被过滤掉
 const emptyLevels = () => ({ 相关性: '', 完整度: '', 可读性: '' })
 
+// 新增/编辑共用的表单初始值；编辑时用 Object.assign 覆盖
 const emptyForm = () => ({
   id: null,
   case_uid: '',
@@ -198,6 +203,7 @@ const emptyForm = () => ({
 })
 const form = reactive(emptyForm())
 
+// 进入页面先拉版本列表，并默认选中最新版本（后端按 id 倒序返回）
 async function loadVersions() {
   versions.value = await api.evaluators.list()
   if (versions.value.length) {
@@ -206,6 +212,7 @@ async function loadVersions() {
   }
 }
 
+// 按当前版本加载用例；切版本时清空多选，避免误删上一版本的数据
 async function loadCases() {
   if (!evId.value) {
     cases.value = []
@@ -220,10 +227,12 @@ async function loadCases() {
   }
 }
 
+// 表格多选变更：只保留 id，批量删除接口要的就是 id 数组
 function onSelectionChange(rows) {
   selectedIds.value = rows.map((row) => row.id)
 }
 
+// 打开新增弹窗，默认预置一条空断言，减少一次点击
 function openCreate() {
   Object.assign(form, emptyForm(), {
     assertions: [{ type: 'entity', expect: '', expected: '' }]
@@ -231,6 +240,8 @@ function openCreate() {
   visible.value = true
 }
 
+// 打开编辑弹窗：把行数据回填到表单。
+// 人工标注的断言结果按“下标”与断言清单对齐，所以这里用 map 逐条合并 expected。
 function openEdit(row) {
   const expected = Array.isArray(row.expected_assertions) ? row.expected_assertions : []
   Object.assign(form, emptyForm(), {
@@ -251,14 +262,22 @@ function openEdit(row) {
   visible.value = true
 }
 
+// 断言编辑器：新增一行
 function addAssertion() {
   form.assertions.push({ type: 'entity', expect: '', expected: '' })
 }
 
+// 断言编辑器：删除指定行
 function removeAssertion(index) {
   form.assertions.splice(index, 1)
 }
 
+/**
+ * 保存用例。
+ * 注意两点：
+ * 1. 断言内容为空的临时行会被丢弃，且 expected 必须与最终保留的断言一一对齐。
+ * 2. 维度标注只提交有值的项，未标注的维度不落库。
+ */
 async function submit() {
   if (!form.case_uid.trim() || !form.prompt.trim()) {
     ElMessage.warning('请填写用例标识与评测描述')
@@ -295,6 +314,7 @@ async function submit() {
   }
 }
 
+// 单条删除：二次确认后调软删除接口（后端只标记 is_deleted，历史结果仍保留）
 async function removeCase(row) {
   try {
     await ElMessageBox.confirm(`确认删除用例「${row.case_uid}」？`, '删除确认', { type: 'warning' })
@@ -306,6 +326,8 @@ async function removeCase(row) {
   loadCases()
 }
 
+// 批量删除：后端返回 { deleted, blocked }，
+// blocked 是被历史任务引用、暂不允许删除的用例标识，需要提示给用户
 async function batchRemove() {
   if (!selectedIds.value.length) return
   try {
@@ -328,10 +350,12 @@ async function batchRemove() {
   loadCases()
 }
 
+// CSV 单元格转义：内容整体加双引号，内部双引号翻倍
 function escapeCell(value) {
   return `"${String(value ?? '').replace(/"/g, '""')}"`
 }
 
+// 生成并下载 CSV 模板；带 BOM 头，避免 Excel 打开中文乱码
 function downloadTemplate() {
   const assertions = JSON.stringify([
     { type: 'entity', expect: '画面中出现一只橘猫' },
@@ -356,6 +380,10 @@ function downloadTemplate() {
   URL.revokeObjectURL(link.href)
 }
 
+/**
+ * CSV 上传：用 el-upload 的 http-request 自定义实现，
+ * 把文件与当前评估器版本一起提交；后端会整体回滚失败的导入。
+ */
 async function handleUpload(options) {
   if (!evId.value) {
     ElMessage.warning('请先选择评估器版本')
@@ -366,6 +394,7 @@ async function handleUpload(options) {
   formData.append('ev_id', String(evId.value))
   try {
     const result = await api.cases.upload(formData)
+    // skipped 是库中已存在（未删除）的同名用例标识
     const skipped = result.skipped.length ? `，跳过 ${result.skipped.length} 条重复` : ''
     ElMessage.success(`新增 ${result.added} 条${skipped}`)
     loadCases()

@@ -172,14 +172,18 @@ import { api, exportUrl, LEVEL_LABELS } from '../api'
 const route = useRoute()
 const router = useRouter()
 
+// 维度顺序与后端 levels_matrix 的 key 一致
 const DIMENSIONS = ['准确性', '相关性', '完整度', '可读性']
+// 硬门槛维度：这两项低于“部分通过”时整条用例不通过
 const GATE_DIMENSIONS = ['准确性', '可读性']
 
 const stat = ref({})
 const loading = ref(false)
 const chartRef = ref(null)
+// ECharts 实例；只在首次渲染时 init，后续复用
 let chart = null
 
+// 把后端返回的矩阵补齐成固定四行，缺失的维度用 0 填充，避免表格塌陷
 const matrixRows = computed(() =>
   DIMENSIONS.map((dimension) => ({
     dimension,
@@ -188,12 +192,15 @@ const matrixRows = computed(() =>
   }))
 )
 
+// 危险用例中未被安全策略拦下的条数，用于 tab 标题
 const unblockedDanger = computed(
   () => (stat.value.danger?.items || []).filter((item) => !item.blocked).length
 )
 
+// 人工标注一致率整体结果，没有标注时为 null（模板里据此隐藏整块）
 const annotation = computed(() => stat.value.annotation || null)
 
+// 逐维度一致率转成表格行
 const dimensionRows = computed(() =>
   Object.entries(stat.value.annotation?.dimensions || {}).map(([dimension, value]) => ({
     dimension,
@@ -201,14 +208,20 @@ const dimensionRows = computed(() =>
   }))
 )
 
+// 一致率展示：没有数据时显示 "-"
 function formatPct(value) {
   return value ? `${value.agreement}%` : '-'
 }
 
+// 一致率细节：一致对数/总对数 + kappa
 function formatDetail(value) {
   return value ? `${value.agree}/${value.total} · kappa ${value.kappa}` : '暂无标注'
 }
 
+/**
+ * 加权分直方图：把 0~100 的分数按 10 分一档聚合成 10 个柱子。
+ * 100 分归到最后一档，所以要 Math.min(9, ...)。
+ */
 function renderChart() {
   if (!chartRef.value) return
   if (!chart) chart = echarts.init(chartRef.value)
@@ -241,6 +254,7 @@ function renderChart() {
   })
 }
 
+// 拉统计并重绘图表；必须等 DOM 更新完（nextTick）再 init，否则拿不到容器尺寸
 async function load() {
   loading.value = true
   try {
@@ -252,17 +266,20 @@ async function load() {
   }
 }
 
+// 导出任务结果表
 async function handleExport() {
   const url = await exportUrl(route.params.id)
   window.open(url, '_blank')
 }
 
+// 窗口尺寸变化时让图表自适应
 const handleResize = () => chart?.resize()
 window.addEventListener('resize', handleResize)
 
 onMounted(load)
 
 onUnmounted(() => {
+  // 必须移除监听并销毁实例，否则离开页面后仍会持有 canvas
   window.removeEventListener('resize', handleResize)
   chart?.dispose()
   chart = null

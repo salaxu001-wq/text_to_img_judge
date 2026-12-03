@@ -242,6 +242,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 
+// 页面状态：运行设置、接口配置原始列表及其按类型拆分后的两份表格数据
 const loading = ref(false)
 const savingRuntime = ref(false)
 const savingApi = ref(false)
@@ -251,12 +252,14 @@ const apiVisible = ref(false)
 const pingVisible = ref(false)
 const pingResult = ref({})
 
+// 取图方式的中文名，与后端 result_mode 取值对应
 function resultModeLabel(mode) {
   if (mode === 'poll') return '轮询查询'
   if (mode === 'fixed') return '固定图'
   return '响应直取'
 }
 
+// 接口配置表单初始值；新增时用它清空，编辑时用它补全后端可能缺失的字段
 const emptyApi = () => ({
   id: null,
   kind: 't2i',
@@ -287,9 +290,11 @@ const emptyApi = () => ({
 })
 const apiForm = reactive(emptyApi())
 
+// 按类型拆成两张表：被测文生图（t2i）与打分模型（vlm）
 const t2iApis = ref([])
 const vlmApis = ref([])
 
+// 统一格式化展示内容：对象直接展开，JSON 字符串尝试美化，非 JSON 原样输出
 const pretty = (value) => {
   if (value === null || value === undefined || value === '') return '-'
   if (typeof value === 'object') return JSON.stringify(value, null, 2)
@@ -300,6 +305,7 @@ const pretty = (value) => {
   }
 }
 
+// 并行加载运行设置与接口列表；两者互不依赖，用 Promise.all 省一次往返
 async function load() {
   loading.value = true
   try {
@@ -311,11 +317,13 @@ async function load() {
   }
 }
 
+// 把原始接口列表按 kind 拆到两张表格里
 function syncGroups() {
   t2iApis.value = apiList.value.filter((item) => item.kind === 't2i')
   vlmApis.value = apiList.value.filter((item) => item.kind === 'vlm')
 }
 
+// 保存运行设置；成功后派发事件，让 App.vue 侧边栏立即刷新状态
 async function saveRuntime() {
   savingRuntime.value = true
   try {
@@ -332,11 +340,13 @@ async function saveRuntime() {
   }
 }
 
+// 打开接口弹窗：传 row 为编辑（先铺默认值再覆盖），不传为新增（指定类型）
 function openApiDialog(kind, row = null) {
   Object.assign(apiForm, emptyApi(), row ? { ...row } : { kind })
   apiVisible.value = true
 }
 
+// 保存接口配置：名称与地址必填；更新时后端按整对象覆盖，所以要去掉 id 字段
 async function saveApi() {
   if (!apiForm.name.trim() || !apiForm.api_url.trim()) {
     ElMessage.warning('请填写名称与接口地址')
@@ -360,6 +370,7 @@ async function saveApi() {
   }
 }
 
+// 删除接口配置（二次确认）
 async function removeApi(row) {
   try {
     await ElMessageBox.confirm(`确认删除接口「${row.name}」？`, '删除确认', { type: 'warning' })
@@ -372,6 +383,7 @@ async function removeApi(row) {
   syncGroups()
 }
 
+// 连通性测试：后端会返回请求体、原始响应与解析结果，弹窗里逐段展示
 async function pingApi(row) {
   pingResult.value = await api.apis.ping(row.id)
   pingVisible.value = true

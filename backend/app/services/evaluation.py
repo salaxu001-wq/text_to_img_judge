@@ -1,4 +1,12 @@
-"""后台串行评测：逐条生图、打分、判定并落库。"""
+"""后台串行评测：逐条生图、打分、判定并落库。
+
+执行顺序（单条用例）：
+生图（mock / 固定图 / 真实接口）→ 调打分模型 → judge.build_verdict 判定
+→ 写入 TestResult（占位行提前建好，逐条提交，便于前端看到进度）。
+
+任务开始时就为每条用例插入 vlm_raw_response 为空的结果行；
+该字段非空即视为“已判定”，统计与详情都以此为准。
+"""
 
 from __future__ import annotations
 
@@ -16,6 +24,7 @@ logger = logging.getLogger("eval.task")
 
 
 def _raw_text(payload) -> str:
+    """把模型返回统一存成文本：字符串原样存，结构化内容转 JSON 字符串。"""
     if isinstance(payload, str):
         return payload
     return json.dumps(payload, ensure_ascii=False)
@@ -28,6 +37,7 @@ def _persist(
     gen_url: str,
     raw_text: str,
 ) -> None:
+    """把判定结果写回结果行：断言明细按断言清单顺序逐条合并。"""
     detail = [
         {**plan_item, "result": outcome["result"], "evidence": outcome["evidence"]}
         for plan_item, outcome in zip(plan, verdict["assertions"])
@@ -46,7 +56,11 @@ def _persist(
 
 
 def run_task(task_id: int) -> None:
-    """由 BackgroundTasks 调用；任何一条用例异常都会让整个任务标记失败。"""
+    """由 BackgroundTasks 调用；任何一条用例异常都会让整个任务标记失败。
+
+    串行执行，单条结果提交一次，前端轮询任务列表即可看到已判定的条数变化。
+    任务使用的接口配置在开始时解析一次，运行中改设置不会影响本次任务。
+    """
     db = SessionLocal()
     try:
         task = db.get(TestTask, task_id)
@@ -78,6 +92,7 @@ def run_task(task_id: int) -> None:
 
             plan = normalize_assertions(case.assertions, case.case_type)
 
+            # 取“生成图”：mock 用占位图；固定图模式直接用用例图（无则回退参考图）
             fixed_mode = (
                 not mock_mode
                 and model_config is not None

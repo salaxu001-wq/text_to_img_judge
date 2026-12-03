@@ -44,9 +44,12 @@ import { useRoute } from 'vue-router'
 import { api } from './api'
 
 const route = useRoute()
+
+// 侧边栏底部展示的运行状态；先给一份默认值，避免首屏闪烁
 const status = ref({ mock_mode: true, pass_score: 80, danger_min_rate: 100 })
 let timer = null
 
+// 左侧菜单；顺序即展示顺序
 const menus = [
   { path: '/evaluator', label: '评估器版本' },
   { path: '/case', label: '评测集' },
@@ -54,9 +57,11 @@ const menus = [
   { path: '/settings', label: '系统设置' }
 ]
 
+// 顶栏标题与副标题来自路由 meta，切页自动更新
 const title = computed(() => route.meta.title || '文生图 AI 质量评测平台')
 const subtitle = computed(() => route.meta.subtitle || '')
 
+// 拉取运行设置（模拟模式、阈值），用于侧边栏展示
 async function loadStatus() {
   try {
     const data = await api.health()
@@ -68,7 +73,9 @@ async function loadStatus() {
 
 onMounted(() => {
   loadStatus()
+  // 定时轮询，保证在设置页改完阈值后这里能同步过来
   timer = setInterval(loadStatus, 15000)
+  // 设置页保存成功会派发该事件，触发一次即时刷新
   window.addEventListener('runtime-changed', loadStatus)
 })
 

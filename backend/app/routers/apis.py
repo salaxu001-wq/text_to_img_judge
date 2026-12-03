@@ -17,16 +17,19 @@ API_KINDS = ("t2i", "vlm")
 
 
 def _api_dict(config: ApiConfig) -> dict:
+    """整行转字典（含 api_key，仅本机设置页使用；任务快照会剔除）。"""
     return {column.name: getattr(config, column.name) for column in config.__table__.columns}
 
 
 def _clear_other_defaults(db: Session, config: ApiConfig) -> None:
+    """同类型只能有一个默认配置。"""
     db.query(ApiConfig).filter(
         ApiConfig.kind == config.kind, ApiConfig.id != config.id
     ).update({"is_default": False})
 
 
 def _validate(body: ApiConfigIn) -> None:
+    """入参校验：类型、必填项、取图方式与轮询必填地址。"""
     if body.kind not in API_KINDS:
         raise HTTPException(status_code=400, detail="kind 只能是 t2i 或 vlm")
     if not body.name.strip():
@@ -49,6 +52,7 @@ def _validate(body: ApiConfigIn) -> None:
 
 
 def _apply_body(config: ApiConfig, body: ApiConfigIn) -> None:
+    """把请求体字段整体覆盖到已有配置（整对象更新语义）。"""
     for field, value in body.model_dump().items():
         setattr(config, field, value)
 

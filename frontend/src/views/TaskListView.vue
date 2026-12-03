@@ -102,6 +102,7 @@ import { api, CASE_TYPE_LABELS, exportUrl } from '../api'
 
 const router = useRouter()
 
+// 列表数据与弹窗所需的选项数据（评估器版本、被测/打分接口）
 const tasks = ref([])
 const versions = ref([])
 const modelApis = ref([])
@@ -111,8 +112,10 @@ const selectedIds = ref([])
 const loading = ref(false)
 const saving = ref(false)
 const visible = ref(false)
+// 列表轮询定时器：任务状态在后端异步变化，需要定时刷新
 let timer = null
 
+// 新建任务表单；model_id / vlm_id 留空时后端回落到该类型的默认启用配置
 const form = reactive({
   task_name: '',
   evaluator_version_id: null,
@@ -120,6 +123,7 @@ const form = reactive({
   vlm_id: null
 })
 
+// 任务状态中文名
 const STATUS_LABELS = {
   pending: '排队中',
   running: '执行中',
@@ -129,10 +133,12 @@ const STATUS_LABELS = {
 
 const statusLabel = (status) => STATUS_LABELS[status] || status
 
+// 用例表格多选：只保留 id，创建任务时提交 case_ids
 function onSelectionChange(rows) {
   selectedIds.value = rows.map((row) => row.id)
 }
 
+// 加载任务列表
 async function load() {
   loading.value = true
   try {
@@ -142,6 +148,7 @@ async function load() {
   }
 }
 
+// 加载弹窗下拉选项：只取启用的接口，并按类型拆成被测(t2i)与打分(vlm)两组
 async function loadOptions() {
   versions.value = await api.evaluators.list()
   const enabled = await api.apis.list({ enabled: true })
@@ -149,6 +156,7 @@ async function loadOptions() {
   vlmApis.value = enabled.filter((item) => item.kind === 'vlm')
 }
 
+// 切换评估器版本时，重新加载该版本下的用例并清空已选
 async function loadDialogCases() {
   selectedIds.value = []
   if (!form.evaluator_version_id) {
@@ -158,6 +166,7 @@ async function loadDialogCases() {
   dialogCases.value = await api.cases.list(form.evaluator_version_id)
 }
 
+// 打开新建弹窗：默认选中最新版本与各类型的默认接口
 async function openDialog() {
   Object.assign(form, {
     task_name: '',
@@ -169,6 +178,7 @@ async function openDialog() {
   await loadDialogCases()
 }
 
+// 创建任务：创建成功即跳转到任务详情页观察执行进度
 async function submit() {
   if (!form.task_name.trim()) {
     ElMessage.warning('请填写任务名')
@@ -200,6 +210,7 @@ async function submit() {
   }
 }
 
+// 导出单个任务的结果表
 async function handleExport(taskId) {
   const url = await exportUrl(taskId)
   window.open(url, '_blank')
@@ -208,6 +219,7 @@ async function handleExport(taskId) {
 onMounted(async () => {
   await loadOptions()
   await load()
+  // 每 3 秒刷新一次列表，让排队中/执行中的状态自动更新
   timer = setInterval(load, 3000)
 })
 

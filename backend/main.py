@@ -21,6 +21,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("eval")
 
+# 首次启动写入的默认运行设置；之后用户改过就不会再覆盖
 DEFAULT_SETTINGS = {
     "mock_mode": "true",
     "pass_score": f"{DEFAULT_PASS_SCORE:g}",
@@ -51,6 +52,7 @@ def seed_defaults() -> None:
     db = SessionLocal()
     try:
         for key, value in DEFAULT_SETTINGS.items():
+            # setdefault 语义：已有配置不覆盖，避免每次重启重置用户设置
             if db.get(SystemSetting, key) is None:
                 db.add(SystemSetting(key=key, value=value))
         db.flush()

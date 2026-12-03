@@ -18,6 +18,7 @@ Base = declarative_base()
 
 
 def get_db():
+    """FastAPI 依赖：每个请求一个会话，请求结束自动关闭，避免连接泄漏。"""
     db = SessionLocal()
     try:
         yield db

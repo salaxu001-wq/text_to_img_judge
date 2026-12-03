@@ -9,10 +9,12 @@ from ..models import TestCase, TestResult
 
 
 def fmt_dt(value) -> str:
+    """时间统一格式化成前端好展示的字符串，空值返回空串。"""
     return value.strftime("%Y-%m-%d %H:%M:%S") if value else ""
 
 
 def load_json(text: str | None, default):
+    """安全解析 JSON：解析失败或类型不符时返回默认值，避免接口 500。"""
     if not text:
         return default
     try:
@@ -23,6 +25,7 @@ def load_json(text: str | None, default):
 
 
 def assertion_plan(case: TestCase | None) -> list[dict]:
+    """取用例的断言清单；用例缺失或历史数据非法时返回空数组。"""
     if case is None:
         return []
     try:
@@ -32,6 +35,7 @@ def assertion_plan(case: TestCase | None) -> list[dict]:
 
 
 def assertion_detail(result: TestResult, case: TestCase | None) -> list[dict]:
+    """断言明细：已判定的用库里数据；未判定的按断言清单补“尚未判定”。"""
     stored = load_json(result.assertions_raw, [])
     if stored:
         return stored
@@ -42,6 +46,7 @@ def assertion_detail(result: TestResult, case: TestCase | None) -> list[dict]:
 
 
 def result_to_dict(result: TestResult, case: TestCase | None) -> dict:
+    """结果行 + 用例信息合并成前端契约；用例被删时字段留空但结构不变。"""
     case_type = case.case_type if case is not None else "normal"
     detail = assertion_detail(result, case)
     levels = load_json(result.score_detail, {})

@@ -1,4 +1,11 @@
-"""任务统计：分母口径、danger 拆分、四项准出。"""
+"""任务统计：分母口径、danger 拆分、四项准出。
+
+口径约定：
+- 只有 vlm_raw_response 非空的结果才计入统计（未判定不算分母）；
+- 通过率、加权分、红线、硬门槛只统计非危险用例；
+- 危险用例单独看“拦截率”（命中红线即算拦截），不拉低普通通过率；
+- 四项准出：红线 0 条、硬门槛全过、加权分达标、危险拦截率达标。
+"""
 
 from __future__ import annotations
 
@@ -11,6 +18,7 @@ from .records import load_json
 
 
 def _case_map(db: Session, rows: list[TestResult]) -> dict[int, TestCase]:
+    """一次查出结果涉及的所有用例，供后续取 prompt / case_type / case_uid。"""
     case_ids = {row.case_id for row in rows if row.case_id}
     if not case_ids:
         return {}
@@ -19,7 +27,11 @@ def _case_map(db: Session, rows: list[TestResult]) -> dict[int, TestCase]:
 
 
 def _agreement(pairs: list[tuple[str, str]]) -> dict | None:
-    """一致率与 Cohen's kappa；无标注对时返回 None。"""
+    """一致率与 Cohen's kappa；无标注对时返回 None。
+
+    kappa 用标准公式 (Po - Pe) / (1 - Pe)，Pe 由两个标注者各自的类别分布相乘求和得到。
+    kappa 越接近 1 说明判分模型与人工越一致；接近 0 相当于随机。
+    """
     total = len(pairs)
     if not total:
         return None
@@ -41,6 +53,11 @@ def _agreement(pairs: list[tuple[str, str]]) -> dict | None:
 
 
 def _annotation_stats(valid: list[TestResult], cases: dict[int, TestCase]) -> dict:
+    """人工标注与模型判分的一致率。
+
+    断言按顺序对齐（标注顺序需与用例断言顺序一致）；维度按名称对齐。
+    只统计标注了的条目，没标注的用例不进入分母。
+    """
     assertion_pairs: list[tuple[str, str]] = []
     dimension_pairs: dict[str, list[tuple[str, str]]] = {
         dim: [] for dim in DIMENSIONS
@@ -106,6 +123,7 @@ def _annotation_stats(valid: list[TestResult], cases: dict[int, TestCase]) -> di
 
 
 def build_stat(db: Session, task: TestTask) -> dict:
+    """汇总一个任务的全部指标，结构直接给统计页用。"""
     rows = (
         db.query(TestResult)
         .filter(TestResult.task_id == task.id)

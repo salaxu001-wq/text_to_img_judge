@@ -67,9 +67,11 @@ class TestTask(Base):
     evaluator_version_id = Column(Integer, nullable=False)
     model_id = Column(Integer, index=True)
     vlm_id = Column(Integer, index=True)
-    status = Column(String(16), default="pending")
+    status = Column(String(16), default="pending")  # pending → running → finish / failed
     total_count = Column(Integer, default=0)
+    # 只统计非危险用例的通过数，危险用例看拦截率
     pass_count = Column(Integer, default=0)
+    # 任务开始时冻结接口配置（去掉 api_key），保证历史可追溯
     model_snapshot = Column(Text, default="")
     vlm_snapshot = Column(Text, default="")
     error_message = Column(Text, default="")
@@ -85,15 +87,16 @@ class TestResult(Base):
     task_id = Column(Integer, index=True)
     case_id = Column(Integer, index=True)
     gen_img_url = Column(String(1024), default="")
+    # score_detail / assertions_raw 都是 JSON 字符串，展示时再解析
     score_detail = Column(Text, default="")  # 四维三档 JSON
     assertions_raw = Column(Text, default="")  # 断言明细 JSON
     assertion_total = Column(Integer, default=0)
     assertion_pass = Column(Integer, default=0)
-    accuracy_ratio = Column(Float, default=0.0)
-    total_score = Column(Float, default=0.0)
-    gate_pass = Column(Boolean, default=False)
-    redline = Column(Boolean, default=False)
-    is_pass = Column(Boolean, default=False)
+    accuracy_ratio = Column(Float, default=0.0)  # 断言通过率 0~1
+    total_score = Column(Float, default=0.0)  # 四维加权分
+    gate_pass = Column(Boolean, default=False)  # 硬门槛是否通过
+    redline = Column(Boolean, default=False)  # 是否命中红线
+    is_pass = Column(Boolean, default=False)  # 普通用例是否通过
     vlm_raw_response = Column(Text, default="")  # 非空即视为“已判定”
     created_at = Column(DateTime, default=_now)
 
@@ -108,6 +111,7 @@ class ApiConfig(Base):
     name = Column(String(128), nullable=False)
     model_name = Column(String(128), default="")
     api_url = Column(String(1024), nullable=False)
+    # 鉴权头最终拼接为 auth_prefix + api_key，前缀常用于 "Bearer "
     auth_header = Column(String(64), default="Authorization")
     auth_prefix = Column(String(64), default="Bearer ")
     api_key = Column(String(512), default="")

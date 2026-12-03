@@ -1,13 +1,18 @@
+/**
+ * 路由表：左侧菜单 4 个入口 + 任务详情/统计 2 个二级页。
+ * meta.title / meta.subtitle 会被 App.vue 的顶栏直接读取，所以文案统一写在这里。
+ */
 import { createRouter, createWebHistory } from 'vue-router'
 
 const routes = [
   {
     path: '/',
-    redirect: '/task'
+    redirect: '/task' // 默认落在评测任务页
   },
   {
     path: '/evaluator',
     name: 'evaluator',
+    // 路由级懒加载：首屏只加载当前页，减小初始包体
     component: () => import('../views/EvaluatorView.vue'),
     meta: { title: '评估器版本', subtitle: '固化评测提示词与评分规则，任务绑定版本留痕' }
   },
