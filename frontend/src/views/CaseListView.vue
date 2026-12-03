@@ -44,6 +44,7 @@
               v-if="row.ref_img_url"
               :src="row.ref_img_url"
               :preview-src-list="[row.ref_img_url]"
+              preview-teleported
               fit="cover"
               style="width: 52px; height: 52px; border-radius: 6px"
             />
