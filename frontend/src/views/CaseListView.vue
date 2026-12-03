@@ -137,7 +137,7 @@ const TYPE_LABELS = {
   palette: '主色调',
   lighting: '光照氛围',
   style: '画风媒介',
-  negative: '不该有的没有',
+  negative: '负向约束',
   degenerate: '非糊图/纯色'
 }
 
