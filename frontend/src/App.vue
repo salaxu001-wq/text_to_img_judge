@@ -2,10 +2,10 @@
   <div class="app-shell">
     <aside class="sidebar">
       <div class="brand">
-        <div class="brand-mark">T2I</div>
+        <div class="brand-mark">图评</div>
         <div>
           <div class="brand-name">质量评测平台</div>
-          <div class="brand-sub">Assertion Engine</div>
+          <div class="brand-sub">断言评测引擎</div>
         </div>
       </div>
 
@@ -19,10 +19,10 @@
       <div class="sidebar-foot">
         <div class="foot-line">
           运行模式
-          <b :class="status.mock_mode ? 'ok' : 'warn'">{{ status.mock_mode ? 'Mock' : '真实接口' }}</b>
+          <b :class="status.mock_mode ? 'ok' : 'warn'">{{ status.mock_mode ? '模拟' : '真实接口' }}</b>
         </div>
         <div class="foot-line">加权分阈值 {{ status.pass_score }}</div>
-        <div class="foot-line">danger 拦截 ≥ {{ status.danger_min_rate }}%</div>
+        <div class="foot-line">危险用例拦截 ≥ {{ status.danger_min_rate }}%</div>
       </div>
     </aside>
 

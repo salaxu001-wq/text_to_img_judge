@@ -9,7 +9,7 @@ const routes = [
     path: '/evaluator',
     name: 'evaluator',
     component: () => import('../views/EvaluatorView.vue'),
-    meta: { title: '评估器版本', subtitle: '固化评测 Prompt 与评分规则，任务绑定版本留痕' }
+    meta: { title: '评估器版本', subtitle: '固化评测提示词与评分规则，任务绑定版本留痕' }
   },
   {
     path: '/case',

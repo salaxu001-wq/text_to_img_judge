@@ -33,6 +33,13 @@ def _validate(body: ApiConfigIn) -> None:
         raise HTTPException(status_code=400, detail="接口名称不能为空")
     if not body.api_url.strip():
         raise HTTPException(status_code=400, detail="接口地址不能为空")
+    if (body.result_mode or "direct") not in ("direct", "poll"):
+        raise HTTPException(status_code=400, detail="取图方式只能是 direct 或 poll")
+    if body.kind == "t2i" and (body.result_mode or "direct") == "poll":
+        if not (body.poll_url or "").strip():
+            raise HTTPException(
+                status_code=400, detail="轮询取图需要填写查询接口地址"
+            )
 
 
 def _apply_body(config: ApiConfig, body: ApiConfigIn) -> None:

@@ -1,6 +1,6 @@
 """接口入参模型。"""
 
-from typing import List, Optional
+from typing import Any, List, Optional
 
 from pydantic import BaseModel
 
@@ -15,6 +15,16 @@ class ApiConfigIn(BaseModel):
     extra_headers: Optional[str] = ""
     request_template: Optional[str] = ""
     response_path: Optional[str] = ""
+    result_mode: Optional[str] = "direct"
+    gen_id_path: Optional[str] = ""
+    poll_url: Optional[str] = ""
+    poll_method: Optional[str] = "POST"
+    poll_template: Optional[str] = ""
+    poll_interval: Optional[int] = 2
+    poll_timeout: Optional[int] = 60
+    poll_status_path: Optional[str] = ""
+    poll_success_values: Optional[str] = ""
+    poll_fail_values: Optional[str] = ""
     timeout: Optional[int] = 60
     is_default: Optional[bool] = False
     enabled: Optional[bool] = True
@@ -26,6 +36,20 @@ class EvaluatorIn(BaseModel):
     prompt_content: str = ""
     score_rule: str = ""
     description: str = ""
+
+
+class CaseIn(BaseModel):
+    case_uid: str
+    prompt: str
+    case_type: str = "normal"
+    assertions: Any = ""
+    ref_img_url: str = ""
+    expect_note: str = ""
+    evaluator_version_id: int
+
+
+class BatchIdsIn(BaseModel):
+    ids: List[int]
 
 
 class TaskIn(BaseModel):

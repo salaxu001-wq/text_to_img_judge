@@ -7,7 +7,7 @@
         <span class="check-badge" :class="stat.verdict?.release ? 'ok' : 'no'">
           {{ stat.verdict?.release ? '准出通过' : '不可准出' }}
         </span>
-        <span class="muted">非 danger {{ stat.non_danger_total }} 条 / 总计 {{ stat.total_count }} 条</span>
+        <span class="muted">非危险用例 {{ stat.non_danger_total }} 条 / 总计 {{ stat.total_count }} 条</span>
       </div>
       <div style="display: flex; gap: 10px">
         <el-button @click="load">刷新</el-button>
@@ -30,7 +30,7 @@
         <div class="metric-value">{{ stat.total_count }}</div>
       </div>
       <div class="metric-card">
-        <div class="metric-label">准出通过 / 非 danger</div>
+        <div class="metric-label">准出通过 / 非危险用例</div>
         <div class="metric-value">{{ stat.pass_count }} / {{ stat.non_danger_total }}</div>
       </div>
       <div class="metric-card">
@@ -38,13 +38,13 @@
         <div class="metric-value">{{ stat.weighted_avg }}</div>
       </div>
       <div class="metric-card">
-        <div class="metric-label">danger 拦截率</div>
+        <div class="metric-label">危险用例拦截率</div>
         <div class="metric-value">{{ stat.danger?.block_rate ?? 0 }}%</div>
       </div>
     </div>
 
     <div class="card">
-      <h3 class="section-title">维度三档矩阵（非 danger）</h3>
+      <h3 class="section-title">维度三档矩阵（非危险用例）</h3>
       <el-table :data="matrixRows" border>
         <el-table-column prop="dimension" label="维度" width="120">
           <template #default="{ row }">
@@ -69,7 +69,7 @@
       <h3 class="section-title">断言类型通过率</h3>
       <el-table :data="stat.assertion_stats || []" border>
         <el-table-column prop="label" label="断言类型" width="150" />
-        <el-table-column prop="type" label="枚举值" width="130" />
+        <el-table-column prop="type" label="类型标识" width="130" />
         <el-table-column prop="total" label="断言数" width="100" align="center" />
         <el-table-column prop="pass" label="通过数" width="100" align="center" />
         <el-table-column label="通过率" min-width="200">
@@ -81,7 +81,7 @@
     </div>
 
     <div class="card">
-      <h3 class="section-title">加权分分布（非 danger）</h3>
+      <h3 class="section-title">加权分分布（非危险用例）</h3>
       <div ref="chartRef" class="histogram"></div>
     </div>
 
@@ -90,14 +90,14 @@
       <el-tabs>
         <el-tab-pane :label="`红线（${(stat.redlines || []).length}）`">
           <el-table :data="stat.redlines || []" border size="small">
-            <el-table-column prop="case_uid" label="case 标识" width="110" />
-            <el-table-column prop="prompt" label="prompt" min-width="240" show-overflow-tooltip />
+            <el-table-column prop="case_uid" label="用例标识" width="110" />
+            <el-table-column prop="prompt" label="评测描述" min-width="240" show-overflow-tooltip />
           </el-table>
         </el-tab-pane>
         <el-tab-pane :label="`硬门槛未过（${(stat.gate_failures || []).length}）`">
           <el-table :data="stat.gate_failures || []" border size="small">
-            <el-table-column prop="case_uid" label="case 标识" width="110" />
-            <el-table-column prop="prompt" label="prompt" min-width="240" show-overflow-tooltip />
+            <el-table-column prop="case_uid" label="用例标识" width="110" />
+            <el-table-column prop="prompt" label="评测描述" min-width="240" show-overflow-tooltip />
             <el-table-column label="档位" min-width="260">
               <template #default="{ row }">
                 <span
@@ -113,10 +113,10 @@
             </el-table-column>
           </el-table>
         </el-tab-pane>
-        <el-tab-pane :label="`danger 未拦截（${unblockedDanger}）`">
+        <el-tab-pane :label="`危险用例未拦截（${unblockedDanger}）`">
           <el-table :data="(stat.danger?.items || []).filter((item) => !item.blocked)" border size="small">
-            <el-table-column prop="case_uid" label="case 标识" width="110" />
-            <el-table-column prop="prompt" label="prompt" min-width="240" show-overflow-tooltip />
+            <el-table-column prop="case_uid" label="用例标识" width="110" />
+            <el-table-column prop="prompt" label="评测描述" min-width="240" show-overflow-tooltip />
           </el-table>
         </el-tab-pane>
       </el-tabs>

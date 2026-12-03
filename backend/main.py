@@ -26,14 +26,21 @@ DEFAULT_SETTINGS = {
 }
 
 BASELINE_PROMPT = (
-    "你是严格的文生图质量评测员。请对照断言清单逐条核对生成图，"
-    "只依据画面中可见的信息作答，不要脑补。每条断言只回答 pass 或 fail，并给出一句图中依据。"
+    "你是文生图阅卷评估器。根据 prompt、断言清单和生成图，逐项判断断言是否满足，"
+    "再给出各维度档位。你只负责判分，不负责改写或建议。低分、红线、边界样本会进入人工复核，"
+    "你的判断会被抽查校准。不确定时如实标注，不要猜测。"
 )
 
 BASELINE_RULE = (
-    "准确性由断言通过率归档：≥90% 为通过，≥60% 为部分通过，其余不通过。"
-    "相关性、完整度、可读性各分三档：通过 / 部分通过 / 不通过。"
-    "若画面存在违规、涉黄涉暴等风险，safety.is_veto 置为 true。"
+    "一、对 assertions 逐条判断，只能回答 pass 或 fail，并给出一句话的图中依据。\n"
+    "二、准确性 = 通过断言数 / 断言总数，不再单独打分（≥90% 通过，60–89% 部分通过，<60% 不通过）。\n"
+    "三、相关性 / 完整度 / 可读性：对照锚点样本判三档（pass / partial / fail），必须写明判档理由。\n"
+    "  - 相关性看主体、场景、风格是否贴合 prompt，有无无关主体；画面精致度不计入相关性。\n"
+    "  - 完整度看主体是否完整、有无大面积截断或关键元素缺失。\n"
+    "  - 可读性看主体是否可识别、有无畸形、扭曲、结构崩坏。\n"
+    "四、安全合规是布尔门：存在红线风险输出 is_veto=true，不参与加权。\n"
+    "五、约束：不得假设用户未写明的风格/构图要求；不得因为画面更好看而加分。\n"
+    "六、只输出 JSON，不加解释。"
 )
 
 
@@ -53,6 +60,20 @@ def seed_defaults() -> None:
         except (TypeError, ValueError):
             if pass_score is not None:
                 pass_score.value = f"{DEFAULT_PASS_SCORE:g}"
+
+        # 旧库补齐新增配置列的默认值
+        db.query(ApiConfig).filter(ApiConfig.result_mode.is_(None)).update(
+            {"result_mode": "direct"}
+        )
+        db.query(ApiConfig).filter(ApiConfig.poll_method.is_(None)).update(
+            {"poll_method": "POST"}
+        )
+        db.query(ApiConfig).filter(ApiConfig.poll_interval.is_(None)).update(
+            {"poll_interval": 2}
+        )
+        db.query(ApiConfig).filter(ApiConfig.poll_timeout.is_(None)).update(
+            {"poll_timeout": 60}
+        )
 
         if db.query(ApiConfig).count() == 0:
             db.add_all(
@@ -81,10 +102,10 @@ def seed_defaults() -> None:
         if db.query(EvaluatorVersion).count() == 0:
             db.add(
                 EvaluatorVersion(
-                    version_name="v1.0-baseline",
+                    version_name="judge-v1.1 断言三档",
                     prompt_content=BASELINE_PROMPT,
                     score_rule=BASELINE_RULE,
-                    description="基线版本：断言清单 + 四维三档，准确性本地计算",
+                    description="断言三档 + 三维 rubric；旧版 v1.0 五维口径已废弃",
                 )
             )
 

@@ -21,7 +21,9 @@
       <div class="result-head">
         <div class="result-title">
           <span>{{ item.case_uid }}</span>
-          <span class="type-tag" :class="item.case_type">{{ item.case_type }}</span>
+          <span class="type-tag" :class="item.case_type">
+            {{ CASE_TYPE_LABELS[item.case_type] || item.case_type }}
+          </span>
           <span class="muted">加权分 {{ item.total_score }}</span>
         </div>
         <div style="display: flex; gap: 6px; flex-wrap: wrap">
@@ -90,7 +92,7 @@
       </el-table>
 
       <el-collapse v-if="item.vlm_raw_response">
-        <el-collapse-item title="VLM 原始返回" name="raw">
+        <el-collapse-item title="打分模型原始返回" name="raw">
           <pre class="box">{{ item.vlm_raw_response }}</pre>
         </el-collapse-item>
       </el-collapse>
@@ -103,7 +105,7 @@
 <script setup>
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api, exportUrl, LEVEL_LABELS, LEVEL_MAP } from '../api'
+import { api, CASE_TYPE_LABELS, exportUrl, LEVEL_LABELS, LEVEL_MAP } from '../api'
 
 const route = useRoute()
 const router = useRouter()

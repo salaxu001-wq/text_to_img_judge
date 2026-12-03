@@ -402,6 +402,125 @@ pre.box {
   word-break: break-word;
 }
 
+.assertion-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.assertion-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.assertion-id {
+  color: var(--muted);
+  min-width: 20px;
+}
+
+.assertion-type {
+  flex: 0 0 auto;
+  background: #e6f3f1;
+  color: var(--brand-dark);
+  border-radius: 4px;
+  padding: 0 5px;
+  font-size: 11px;
+}
+
+.assertion-editor-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.shelf-grid {
+  display: grid;
+  gap: 14px;
+}
+
+.shelf-grid.mode-card {
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+}
+
+.shelf-grid.mode-shelf {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
+.version-card {
+  position: relative;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--brand);
+  border-radius: 10px;
+  padding: 16px 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 150px;
+  cursor: pointer;
+  transition: box-shadow 0.18s, transform 0.18s;
+}
+
+.version-card:hover {
+  box-shadow: 0 6px 18px rgba(15, 118, 110, 0.12);
+  transform: translateY(-2px);
+}
+
+.version-card .name {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.version-card .desc {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.7;
+  flex: 1;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.version-card .meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  border-top: 1px dashed var(--border);
+  padding-top: 8px;
+}
+
+.text-block {
+  margin: 0;
+  padding: 12px 14px;
+  background: #f7f9fa;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.9;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.mode-shelf .version-card {
+  min-height: 190px;
+}
+
+.mode-shelf .version-card .desc {
+  -webkit-line-clamp: 5;
+}
+
 .el-table th.el-table__cell {
   background: #f7f9fa;
   color: var(--muted);

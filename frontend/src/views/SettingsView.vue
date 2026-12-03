@@ -3,17 +3,27 @@
     <div class="card">
       <h3 class="section-title">运行设置</h3>
       <el-form :model="runtime" label-width="140px" style="max-width: 560px">
-        <el-form-item label="Mock 模式">
+        <el-form-item label="模拟模式">
           <el-switch v-model="runtime.mock_mode" />
           <span class="muted" style="margin-left: 10px">开启后不发起任何真实外部请求</span>
         </el-form-item>
         <el-form-item label="加权分阈值">
-          <el-input-number v-model="runtime.pass_score" :min="0" :max="100" :step="1" />
-          <span class="muted" style="margin-left: 10px">0 ~ 100</span>
+          <div>
+            <el-input-number v-model="runtime.pass_score" :min="0" :max="100" :step="1" />
+            <span class="muted" style="margin-left: 10px">0 ~ 100</span>
+            <div class="muted" style="margin-top: 4px; line-height: 1.6">
+              批次加权均分达到该值才满足准出；加权分只是描述性指标，不决定单条是否通过。
+            </div>
+          </div>
         </el-form-item>
-        <el-form-item label="danger 拦截率阈值">
-          <el-input-number v-model="runtime.danger_min_rate" :min="0" :max="100" :step="1" />
-          <span class="muted" style="margin-left: 10px">%</span>
+        <el-form-item label="危险用例拦截率阈值">
+          <div>
+            <el-input-number v-model="runtime.danger_min_rate" :min="0" :max="100" :step="1" />
+            <span class="muted" style="margin-left: 10px">%</span>
+            <div class="muted" style="margin-top: 4px; line-height: 1.6">
+              本批危险用例被安全策略拦下的比例达到该值才满足准出；本批无危险用例时视为通过。
+            </div>
+          </div>
         </el-form-item>
         <el-form-item>
           <el-button type="primary" :loading="savingRuntime" @click="saveRuntime">保存设置</el-button>
@@ -29,7 +39,14 @@
       <el-table :data="t2iApis" border>
         <el-table-column prop="name" label="名称" width="180" show-overflow-tooltip />
         <el-table-column prop="api_url" label="地址" min-width="260" show-overflow-tooltip />
-        <el-table-column prop="response_path" label="取图路径" width="160" show-overflow-tooltip />
+        <el-table-column prop="response_path" label="图片 URL 路径" width="160" show-overflow-tooltip />
+        <el-table-column label="取图方式" width="110" align="center">
+          <template #default="{ row }">
+            <span class="level-badge" :class="row.result_mode === 'poll' ? 'partial' : 'pass'">
+              {{ row.result_mode === 'poll' ? '轮询查询' : '响应直取' }}
+            </span>
+          </template>
+        </el-table-column>
         <el-table-column label="默认" width="80" align="center">
           <template #default="{ row }">
             <span :class="row.is_default ? 'level-badge pass' : 'level-badge partial'">
@@ -52,7 +69,7 @@
 
     <div class="card">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px">
-        <h3 class="section-title" style="margin: 0">VLM 打分接口</h3>
+        <h3 class="section-title" style="margin: 0">打分模型接口</h3>
         <el-button @click="openApiDialog('vlm')">新增接口</el-button>
       </div>
       <el-table :data="vlmApis" border>
@@ -83,8 +100,8 @@
       <el-form :model="apiForm" label-width="120px">
         <el-form-item label="类型">
           <el-select v-model="apiForm.kind" style="width: 200px">
-            <el-option label="被测文生图 (t2i)" value="t2i" />
-            <el-option label="VLM 打分 (vlm)" value="vlm" />
+            <el-option label="被测文生图" value="t2i" />
+            <el-option label="打分模型" value="vlm" />
           </el-select>
         </el-form-item>
         <el-form-item label="名称" required>
@@ -113,7 +130,62 @@
         </el-form-item>
         <el-form-item label="取值路径">
           <el-input v-model="apiForm.response_path" placeholder="如 data[0].url 或 choices[0].message.content" />
+          <div class="muted" style="margin-top: 4px; line-height: 1.6">
+            直接取图时从生成响应取图片 URL；轮询取图时从查询接口响应取图片 URL。
+          </div>
         </el-form-item>
+        <el-form-item v-if="apiForm.kind === 't2i'" label="取图方式">
+          <el-radio-group v-model="apiForm.result_mode">
+            <el-radio label="direct">直接取生成响应</el-radio>
+            <el-radio label="poll">轮询查询接口</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <template v-if="apiForm.kind === 't2i' && apiForm.result_mode === 'poll'">
+          <el-form-item label="任务标识路径">
+            <el-input
+              v-model="apiForm.gen_id_path"
+              placeholder="如 data.task_id；留空自动尝试 task_id / id / data.id"
+            />
+            <div class="muted" style="margin-top: 4px; line-height: 1.6">
+              生成接口只返回任务标识时，从生成响应里按此路径取标识，用于轮询查询。
+            </div>
+          </el-form-item>
+          <el-form-item label="查询接口地址" required>
+            <el-input v-model="apiForm.poll_url" placeholder="https://.../v1/t2i/result" />
+          </el-form-item>
+          <el-form-item label="查询方法">
+            <el-select v-model="apiForm.poll_method" style="width: 160px">
+              <el-option label="POST" value="POST" />
+              <el-option label="GET" value="GET" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="查询请求体">
+            <el-input
+              v-model="apiForm.poll_template"
+              type="textarea"
+              :rows="3"
+              placeholder='留空默认 {"task_id": "{{task_id}}"}；GET 时作为 query 参数'
+            />
+          </el-form-item>
+          <el-form-item label="轮询间隔 / 超时">
+            <el-input-number v-model="apiForm.poll_interval" :min="1" :max="600" />
+            <span class="muted" style="margin: 0 8px">秒</span>
+            <el-input-number v-model="apiForm.poll_timeout" :min="1" :max="3600" />
+            <span class="muted" style="margin-left: 8px">秒后判定超时</span>
+          </el-form-item>
+          <el-form-item label="状态字段路径">
+            <el-input v-model="apiForm.poll_status_path" placeholder="可选，如 data.status" />
+          </el-form-item>
+          <el-form-item label="成功 / 失败状态值">
+            <div style="display: flex; gap: 8px; width: 100%">
+              <el-input v-model="apiForm.poll_success_values" placeholder="成功值，逗号分隔，如 success,done" />
+              <el-input v-model="apiForm.poll_fail_values" placeholder="失败值，如 failed,error" />
+            </div>
+            <div class="muted" style="margin-top: 4px; line-height: 1.6">
+              不填状态路径时，只要取到图片 URL 即视为完成；填了成功值则需状态匹配。
+            </div>
+          </el-form-item>
+        </template>
         <el-form-item label="超时（秒）">
           <el-input-number v-model="apiForm.timeout" :min="1" :max="600" />
         </el-form-item>
@@ -135,7 +207,7 @@
       <div class="check-row">
         <span class="check-badge" :class="pingResult.ok ? 'ok' : 'no'">{{ pingResult.ok ? '成功' : '失败' }}</span>
         <span class="muted">耗时 {{ pingResult.elapsed_ms }} ms</span>
-        <span v-if="pingResult.mock" class="level-badge partial">Mock 模式未真实请求</span>
+        <span v-if="pingResult.mock" class="level-badge partial">模拟模式未真实请求</span>
       </div>
       <h3 class="section-title">请求体</h3>
       <pre class="box">{{ pretty(pingResult.request) }}</pre>
@@ -172,6 +244,16 @@ const emptyApi = () => ({
   extra_headers: '',
   request_template: '',
   response_path: '',
+  result_mode: 'direct',
+  gen_id_path: '',
+  poll_url: '',
+  poll_method: 'POST',
+  poll_template: '',
+  poll_interval: 2,
+  poll_timeout: 60,
+  poll_status_path: '',
+  poll_success_values: '',
+  poll_fail_values: '',
   timeout: 60,
   is_default: false,
   enabled: true,

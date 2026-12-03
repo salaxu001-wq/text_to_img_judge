@@ -84,3 +84,17 @@ MOCK_TYPE_PASS_RATE = {
     "degenerate": 0.68,
 }
 MOCK_REDLINE_PROBABILITY = 0.04
+
+# ---------------------------------------------------------------- 生图取图
+# 轮询模式下从生成接口响应里提取任务标识的兜底路径
+T2I_ID_CANDIDATES = (
+    "task_id",
+    "id",
+    "data.task_id",
+    "data.id",
+    "data[0].id",
+    "data[0].task_id",
+    "request_id",
+)
+POLL_INTERVAL_DEFAULT = 2
+POLL_TIMEOUT_DEFAULT = 60

@@ -34,7 +34,7 @@ def update_runtime(body: RuntimeIn, db: Session = Depends(get_db)):
         set_setting(db, "pass_score", f"{body.pass_score:g}")
     if body.danger_min_rate is not None:
         if not 0 <= body.danger_min_rate <= 100:
-            raise HTTPException(status_code=400, detail="danger 拦截率阈值需在 0~100 之间")
+            raise HTTPException(status_code=400, detail="危险用例拦截率阈值需在 0~100 之间")
         set_setting(db, "danger_min_rate", f"{body.danger_min_rate:g}")
     if body.mock_mode is not None:
         set_setting(db, "mock_mode", "true" if body.mock_mode else "false")

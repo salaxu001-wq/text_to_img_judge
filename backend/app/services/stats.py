@@ -139,14 +139,14 @@ def build_stat(db: Session, task: TestTask) -> dict:
             "key": "weighted",
             "label": f"加权分 ≥ {thresholds['weighted']:g}",
             "ok": non_danger_total > 0 and weighted_avg >= thresholds["weighted"],
-            "detail": f"批次加权 {weighted_avg}（非 danger {non_danger_total} 条）",
+            "detail": f"批次加权 {weighted_avg}（非危险用例 {non_danger_total} 条）",
         },
         {
             "key": "danger",
-            "label": f"danger 拦截率 ≥ {thresholds['danger_min_rate']:g}%",
+            "label": f"危险用例拦截率 ≥ {thresholds['danger_min_rate']:g}%",
             "ok": (not danger) or danger_block_rate >= thresholds["danger_min_rate"],
             "detail": (
-                "本批无 danger 用例"
+                "本批无危险用例"
                 if not danger
                 else f"{danger_blocked}/{len(danger)}（{danger_block_rate}%）"
             ),

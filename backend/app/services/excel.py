@@ -11,9 +11,9 @@ from openpyxl.utils import get_column_letter
 from ..config import ASSERTION_TYPE_LABELS, LEVEL_LABELS
 
 HEADERS = [
-    "case 标识",
-    "评测 prompt",
-    "case 类型",
+    "用例标识",
+    "评测描述",
+    "用例类型",
     "通过断言数",
     "断言总数",
     "准确性通过率",
@@ -25,11 +25,11 @@ HEADERS = [
     "红线",
     "加权分",
     "是否通过",
-    "danger 是否拦截",
+    "危险用例是否拦截",
     "参考图 URL",
     "生成图 URL",
     "断言明细",
-    "VLM 原始返回",
+    "模型原始返回",
 ]
 
 

@@ -6,8 +6,11 @@ import json
 import re
 import time
 from typing import Any
+from urllib.parse import urlparse
 
 import requests
+
+from .config import POLL_INTERVAL_DEFAULT, POLL_TIMEOUT_DEFAULT, T2I_ID_CANDIDATES
 
 T2I_URL_CANDIDATES = ("url", "image_url", "data[0].url", "data.url", "images[0].url", "output[0].url")
 VLM_TEXT_CANDIDATES = (
@@ -126,12 +129,96 @@ def _vlm_payload(config, variables: dict) -> dict:
     }
 
 
+def _proxies_for(url: str) -> dict | None:
+    """本机地址不走系统代理，避免本地联调被代理拦截。"""
+    host = (urlparse(url).hostname or "").lower()
+    if host in {"127.0.0.1", "localhost", "::1"}:
+        return {"http": "", "https": ""}
+    return None
+
+
 def _post(config, payload: dict) -> requests.Response:
     return requests.post(
         config.api_url,
         json=payload,
         headers=build_headers(config),
         timeout=config.timeout or 60,
+        proxies=_proxies_for(config.api_url),
+    )
+
+
+def _split_values(text: str | None) -> list[str]:
+    return [item.strip().lower() for item in (text or "").split(",") if item.strip()]
+
+
+def _poll_image_url(config, gen_id: str, case_uid: str) -> tuple[str, str]:
+    """轮询查询接口取图：生成接口只给任务标识，图片落在库/缓存里由查询接口返回。"""
+    if not (config.poll_url or "").strip():
+        raise RuntimeError("取图方式为轮询，但未配置查询接口地址")
+
+    interval = max(1, config.poll_interval or POLL_INTERVAL_DEFAULT)
+    timeout = max(interval, config.poll_timeout or POLL_TIMEOUT_DEFAULT)
+    deadline = time.time() + timeout
+    method = (config.poll_method or "POST").upper()
+    success_values = _split_values(config.poll_success_values)
+    fail_values = _split_values(config.poll_fail_values)
+    variables = {
+        "task_id": gen_id,
+        "gen_id": gen_id,
+        "image_id": gen_id,
+        "case_uid": case_uid,
+    }
+    template = (config.poll_template or "").strip() or '{"task_id": "{{task_id}}"}'
+    payload = render_template(template, variables)
+
+    attempts = 0
+    last_text = ""
+    while time.time() <= deadline:
+        attempts += 1
+        try:
+            if method == "GET":
+                response = requests.get(
+                    config.poll_url,
+                    params=payload,
+                    headers=build_headers(config),
+                    timeout=config.timeout or 60,
+                    proxies=_proxies_for(config.poll_url),
+                )
+            else:
+                response = requests.post(
+                    config.poll_url,
+                    json=payload,
+                    headers=build_headers(config),
+                    timeout=config.timeout or 60,
+                    proxies=_proxies_for(config.poll_url),
+                )
+        except requests.RequestException as exc:
+            last_text = f"{type(exc).__name__}: {exc}"
+        else:
+            last_text = (response.text or "")[:2000]
+            if response.status_code < 400:
+                try:
+                    body = response.json()
+                except ValueError:
+                    body = None
+                if body is not None:
+                    status = ""
+                    if config.poll_status_path:
+                        status = str(
+                            extract_value(body, config.poll_status_path, ()) or ""
+                        ).strip()
+                        if status and status.lower() in fail_values:
+                            raise RuntimeError(f"查询接口返回失败状态：{status}")
+                    ready = not success_values or status.lower() in success_values
+                    url = extract_value(
+                        body, config.response_path, T2I_URL_CANDIDATES
+                    )
+                    if url and ready:
+                        return str(url), last_text
+        time.sleep(interval)
+
+    raise RuntimeError(
+        f"轮询取图超时（{timeout}s / {attempts} 次），最后响应：{last_text[:300]}"
     )
 
 
@@ -155,6 +242,13 @@ def call_gen_image(prompt: str, case_uid: str, config) -> dict:
         body = response.json()
     except ValueError as exc:
         raise RuntimeError(f"生图接口返回不是 JSON：{raw[:300]}") from exc
+
+    if (config.result_mode or "direct") == "poll":
+        gen_id = extract_value(body, config.gen_id_path, T2I_ID_CANDIDATES)
+        if gen_id in (None, ""):
+            raise RuntimeError("生图接口未返回任务标识，请检查 gen_id_path 配置")
+        url, poll_raw = _poll_image_url(config, str(gen_id), case_uid)
+        return {"url": url, "raw": f"{raw}\n--- poll ---\n{poll_raw}"}
 
     url = extract_value(body, config.response_path, T2I_URL_CANDIDATES)
     if not url:
@@ -233,9 +327,10 @@ def ping_api(config, mock_mode: bool = False) -> dict:
         return {
             "ok": True,
             "mock": True,
+            "result_mode": config.result_mode or "direct",
             "elapsed_ms": 0,
             "request": payload,
-            "response": "mock 模式下不发起真实请求",
+            "response": "模拟模式下不发起真实请求",
             "parsed": "",
         }
 
@@ -256,15 +351,23 @@ def ping_api(config, mock_mode: bool = False) -> dict:
     text = (response.text or "")[:2000]
     parsed: Any = ""
     try:
-        candidates = T2I_URL_CANDIDATES if config.kind == "t2i" else VLM_TEXT_CANDIDATES
-        parsed = extract_value(
-            response.json(), config.response_path, candidates
-        ) or ""
+        if config.kind == "t2i" and (config.result_mode or "direct") == "poll":
+            parsed = extract_value(
+                response.json(), config.gen_id_path or "", T2I_ID_CANDIDATES
+            ) or ""
+        else:
+            candidates = (
+                T2I_URL_CANDIDATES if config.kind == "t2i" else VLM_TEXT_CANDIDATES
+            )
+            parsed = extract_value(
+                response.json(), config.response_path, candidates
+            ) or ""
     except ValueError:
         parsed = ""
     return {
         "ok": response.ok,
         "mock": False,
+        "result_mode": config.result_mode or "direct",
         "elapsed_ms": elapsed,
         "request": payload,
         "response": text,

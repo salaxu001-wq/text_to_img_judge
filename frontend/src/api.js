@@ -76,7 +76,11 @@ export const api = {
   },
   cases: {
     list: (evId) => http.get('/case', { params: { ev_id: evId } }),
-    upload: (formData) => http.post('/case/upload', formData)
+    upload: (formData) => http.post('/case/upload', formData),
+    create: (data) => http.post('/case', data),
+    update: (id, data) => http.put(`/case/${id}`, data),
+    remove: (id) => http.delete(`/case/${id}`),
+    batchRemove: (ids) => http.post('/case/batch-delete', { ids })
   },
   tasks: {
     list: () => http.get('/task'),
@@ -101,4 +105,10 @@ export const LEVEL_MAP = {
   pass: 'pass',
   partial: 'partial',
   fail: 'fail'
+}
+
+export const CASE_TYPE_LABELS = {
+  normal: '普通',
+  boundary: '边界',
+  danger: '危险'
 }

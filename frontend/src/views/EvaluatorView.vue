@@ -2,28 +2,52 @@
   <section class="page">
     <div class="toolbar">
       <div class="toolbar-hint">
-        评估器版本保存评测 Prompt 与评分规则快照，任务创建后不受后续修改影响。
+        评估器版本保存评测提示词与评分规则快照，任务创建后不受后续修改影响。点击卡片查看完整内容。
       </div>
-      <el-button type="primary" @click="openDialog">新建版本</el-button>
+      <div style="display: flex; align-items: center; gap: 10px">
+        <el-radio-group v-model="viewMode" size="small">
+          <el-radio-button label="card">卡片</el-radio-button>
+          <el-radio-button label="shelf">书架</el-radio-button>
+        </el-radio-group>
+        <el-button type="primary" @click="openDialog">新建版本</el-button>
+      </div>
     </div>
 
-    <div class="card">
-      <el-table v-loading="loading" :data="versions" border>
-        <el-table-column prop="version_name" label="版本名" width="200" />
-        <el-table-column prop="prompt_content" label="评测 Prompt" min-width="260" show-overflow-tooltip />
-        <el-table-column prop="score_rule" label="评分规则" min-width="220" show-overflow-tooltip />
-        <el-table-column prop="description" label="描述" min-width="160" show-overflow-tooltip />
-        <el-table-column prop="case_count" label="用例数" width="90" align="center" />
-        <el-table-column prop="created_at" label="创建时间" width="170" />
-      </el-table>
+    <div v-loading="loading" class="shelf-grid" :class="`mode-${viewMode}`">
+      <div v-for="item in versions" :key="item.id" class="version-card" @click="showDetail(item)">
+        <div class="name">{{ item.version_name }}</div>
+        <div class="desc">{{ item.description || item.prompt_content || '暂无描述' }}</div>
+        <div class="meta">
+          <span>{{ item.case_count }} 条用例 · {{ item.created_at }}</span>
+          <el-button link type="primary" @click.stop="copyVersion(item)">复制</el-button>
+        </div>
+      </div>
     </div>
 
-    <el-dialog v-model="visible" title="新建评估器版本" width="680px">
+    <div v-if="!loading && !versions.length" class="card muted">
+      暂无评估器版本，点击右上角「新建版本」创建。
+    </div>
+
+    <el-dialog v-model="detailVisible" :title="detail.version_name" width="720px">
+      <div class="meta-line" style="margin-bottom: 12px">
+        创建时间 {{ detail.created_at }} · {{ detail.case_count }} 条用例
+      </div>
+      <h3 class="section-title">评测提示词</h3>
+      <div class="text-block">{{ detail.prompt_content || '未填写' }}</div>
+      <h3 class="section-title" style="margin-top: 14px">评分规则</h3>
+      <div class="text-block">{{ detail.score_rule || '未填写' }}</div>
+      <template #footer>
+        <el-button @click="detailVisible = false">关闭</el-button>
+        <el-button type="primary" @click="copyVersion(detail)">复制为新版本</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="visible" :title="dialogTitle" width="680px">
       <el-form :model="form" label-width="96px">
         <el-form-item label="版本名" required>
           <el-input v-model="form.version_name" placeholder="如 v1.1 断言三档" />
         </el-form-item>
-        <el-form-item label="评测 Prompt">
+        <el-form-item label="评测提示词">
           <el-input v-model="form.prompt_content" type="textarea" :rows="5" placeholder="给打分模型的角色设定与判定口径" />
         </el-form-item>
         <el-form-item label="评分规则">
@@ -48,8 +72,12 @@ import { api } from '../api'
 
 const versions = ref([])
 const loading = ref(false)
+const viewMode = ref('card')
 const visible = ref(false)
+const detailVisible = ref(false)
 const saving = ref(false)
+const detail = ref({})
+const dialogTitle = ref('新建评估器版本')
 
 const emptyForm = () => ({
   version_name: '',
@@ -68,8 +96,26 @@ async function load() {
   }
 }
 
+function showDetail(item) {
+  detail.value = item
+  detailVisible.value = true
+}
+
 function openDialog() {
+  dialogTitle.value = '新建评估器版本'
   Object.assign(form, emptyForm())
+  visible.value = true
+}
+
+function copyVersion(item) {
+  detailVisible.value = false
+  dialogTitle.value = `复制 ${item.version_name}`
+  Object.assign(form, emptyForm(), {
+    version_name: `${item.version_name}-副本`,
+    prompt_content: item.prompt_content || '',
+    score_rule: item.score_rule || '',
+    description: item.description || ''
+  })
   visible.value = true
 }
 

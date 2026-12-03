@@ -16,12 +16,12 @@
         <el-table-column label="判定进度" width="120" align="center">
           <template #default="{ row }">{{ row.judged_count }} / {{ row.total_count }}</template>
         </el-table-column>
-        <el-table-column label="准出通过 / 非 danger" width="170" align="center">
+        <el-table-column label="准出通过 / 非危险用例" width="180" align="center">
           <template #default="{ row }">
             {{ row.pass_count }} / {{ row.non_danger_count }}
           </template>
         </el-table-column>
-        <el-table-column label="danger" width="90" align="center">
+        <el-table-column label="危险用例" width="96" align="center">
           <template #default="{ row }">
             <span :class="{ 'danger-text': row.danger_count > 0 }">{{ row.danger_count }}</span>
           </template>
@@ -73,11 +73,13 @@
               @selection-change="onSelectionChange"
             >
               <el-table-column type="selection" width="46" />
-              <el-table-column prop="case_uid" label="case 标识" width="110" />
-              <el-table-column prop="prompt" label="prompt" min-width="240" show-overflow-tooltip />
+              <el-table-column prop="case_uid" label="用例标识" width="110" />
+              <el-table-column prop="prompt" label="评测描述" min-width="240" show-overflow-tooltip />
               <el-table-column label="类型" width="90">
                 <template #default="{ row }">
-                  <span class="type-tag" :class="row.case_type">{{ row.case_type }}</span>
+                  <span class="type-tag" :class="row.case_type">
+                    {{ CASE_TYPE_LABELS[row.case_type] || row.case_type }}
+                  </span>
                 </template>
               </el-table-column>
             </el-table>
@@ -96,7 +98,7 @@
 import { onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { api, exportUrl } from '../api'
+import { api, CASE_TYPE_LABELS, exportUrl } from '../api'
 
 const router = useRouter()
 
