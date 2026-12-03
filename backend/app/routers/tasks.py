@@ -65,7 +65,9 @@ def create_task(
 
     found = {
         case.id: case
-        for case in db.query(TestCase).filter(TestCase.id.in_(case_ids)).all()
+        for case in db.query(TestCase)
+        .filter(TestCase.id.in_(case_ids), TestCase.is_deleted.is_(False))
+        .all()
     }
     invalid = [
         str(case_id)

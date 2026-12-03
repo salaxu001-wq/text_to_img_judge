@@ -19,6 +19,16 @@ allure-report/
 *.db
 *.sqlite3
 
+# 本地上传的用例图片（仅保留示例图）
+backend/media/*
+!backend/media/cases/
+backend/media/cases/*
+!backend/media/cases/c001_ref.jpg
+!backend/media/cases/c002_ref.jpg
+
+# 工作区附件
+.uploads/
+
 # Node / 前端
 node_modules/
 dist/

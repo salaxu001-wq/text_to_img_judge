@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import time
@@ -110,7 +111,12 @@ def _judge_user_text(
 def _vlm_payload(config, variables: dict) -> dict:
     if config.request_template.strip():
         return render_template(config.request_template, variables)
-    return {
+    ref_url = variables["ref_img_url"]
+    gen_url = variables["gen_img_url"]
+    if (config.image_mode or "url") == "base64":
+        ref_url = _image_data_url(ref_url)
+        gen_url = _image_data_url(gen_url)
+    payload = {
         "temperature": 0,
         "messages": [
             {
@@ -121,12 +127,15 @@ def _vlm_payload(config, variables: dict) -> dict:
                 "role": "user",
                 "content": [
                     {"type": "text", "text": variables["user_text"]},
-                    {"type": "image_url", "image_url": {"url": variables["ref_img_url"]}},
-                    {"type": "image_url", "image_url": {"url": variables["gen_img_url"]}},
+                    {"type": "image_url", "image_url": {"url": ref_url}},
+                    {"type": "image_url", "image_url": {"url": gen_url}},
                 ],
             },
         ],
     }
+    if (config.model_name or "").strip():
+        payload["model"] = config.model_name.strip()
+    return payload
 
 
 def _proxies_for(url: str) -> dict | None:
@@ -135,6 +144,30 @@ def _proxies_for(url: str) -> dict | None:
     if host in {"127.0.0.1", "localhost", "::1"}:
         return {"http": "", "https": ""}
     return None
+
+
+# 1x1 透明 PNG，连通性测试用内联图片，避免依赖外部图床
+PING_IMAGE_DATA_URL = (
+    "data:image/png;base64,"
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+)
+
+
+def _image_data_url(url: str) -> str:
+    """把图片地址转成 data URL；模型服务访问不到图床时用。"""
+    if not url or url.startswith("data:"):
+        return url
+    try:
+        response = requests.get(url, timeout=30, proxies=_proxies_for(url))
+    except requests.RequestException as exc:
+        raise RuntimeError(f"下载图片失败：{url}（{exc}）") from exc
+    if response.status_code >= 400:
+        raise RuntimeError(f"下载图片失败：{url}（HTTP {response.status_code}）")
+    mime = (response.headers.get("Content-Type") or "image/jpeg").split(";")[0].strip()
+    if not mime.startswith("image/"):
+        mime = "image/jpeg"
+    encoded = base64.b64encode(response.content).decode("ascii")
+    return f"data:{mime};base64,{encoded}"
 
 
 def _post(config, payload: dict) -> requests.Response:
@@ -225,11 +258,12 @@ def _poll_image_url(config, gen_id: str, case_uid: str) -> tuple[str, str]:
 def call_gen_image(prompt: str, case_uid: str, config) -> dict:
     """调用被测文生图接口，返回图片 URL 与原始返回。"""
     variables = {"prompt": prompt, "case_uid": case_uid}
-    payload = (
-        render_template(config.request_template, variables)
-        if config.request_template.strip()
-        else {"prompt": prompt}
-    )
+    if config.request_template.strip():
+        payload = render_template(config.request_template, variables)
+    else:
+        payload = {"prompt": prompt}
+        if (config.model_name or "").strip():
+            payload["model"] = config.model_name.strip()
     try:
         response = _post(config, payload)
     except requests.RequestException as exc:
@@ -306,11 +340,12 @@ def ping_api(config, mock_mode: bool = False) -> dict:
     """真打一发请求，供设置页排查配置。"""
     if config.kind == "t2i":
         variables = {"prompt": "一只橘猫坐在窗台上晒太阳", "case_uid": "ping"}
-        payload = (
-            render_template(config.request_template, variables)
-            if config.request_template.strip()
-            else {"prompt": variables["prompt"]}
-        )
+        if config.request_template.strip():
+            payload = render_template(config.request_template, variables)
+        else:
+            payload = {"prompt": variables["prompt"]}
+            if (config.model_name or "").strip():
+                payload["model"] = config.model_name.strip()
     else:
         payload = _vlm_payload(
             config,
@@ -318,8 +353,8 @@ def ping_api(config, mock_mode: bool = False) -> dict:
                 "eval_prompt": "你是图像评测员。",
                 "score_rule": "只返回 JSON。",
                 "user_text": "ping",
-                "ref_img_url": "https://picsum.photos/seed/ping-ref/320/320",
-                "gen_img_url": "https://picsum.photos/seed/ping-gen/320/320",
+                "ref_img_url": PING_IMAGE_DATA_URL,
+                "gen_img_url": PING_IMAGE_DATA_URL,
             },
         )
 
@@ -331,6 +366,17 @@ def ping_api(config, mock_mode: bool = False) -> dict:
             "elapsed_ms": 0,
             "request": payload,
             "response": "模拟模式下不发起真实请求",
+            "parsed": "",
+        }
+
+    if config.kind == "t2i" and (config.result_mode or "direct") == "fixed":
+        return {
+            "ok": True,
+            "mock": False,
+            "result_mode": "fixed",
+            "elapsed_ms": 0,
+            "request": payload,
+            "response": "固定图模式：不请求生图接口，直接使用用例的固定生成图（未配置时取参考图）",
             "parsed": "",
         }
 

@@ -38,12 +38,13 @@
       </div>
       <el-table :data="t2iApis" border>
         <el-table-column prop="name" label="名称" width="180" show-overflow-tooltip />
+        <el-table-column prop="model_name" label="模型名" width="140" show-overflow-tooltip />
         <el-table-column prop="api_url" label="地址" min-width="260" show-overflow-tooltip />
         <el-table-column prop="response_path" label="图片 URL 路径" width="160" show-overflow-tooltip />
         <el-table-column label="取图方式" width="110" align="center">
           <template #default="{ row }">
             <span class="level-badge" :class="row.result_mode === 'poll' ? 'partial' : 'pass'">
-              {{ row.result_mode === 'poll' ? '轮询查询' : '响应直取' }}
+              {{ resultModeLabel(row.result_mode) }}
             </span>
           </template>
         </el-table-column>
@@ -74,6 +75,7 @@
       </div>
       <el-table :data="vlmApis" border>
         <el-table-column prop="name" label="名称" width="180" show-overflow-tooltip />
+        <el-table-column prop="model_name" label="模型名" width="140" show-overflow-tooltip />
         <el-table-column prop="api_url" label="地址" min-width="260" show-overflow-tooltip />
         <el-table-column prop="response_path" label="取内容路径" width="200" show-overflow-tooltip />
         <el-table-column label="默认" width="80" align="center">
@@ -107,6 +109,9 @@
         <el-form-item label="名称" required>
           <el-input v-model="apiForm.name" />
         </el-form-item>
+        <el-form-item label="模型名">
+          <el-input v-model="apiForm.model_name" placeholder="如 deepseek-vl2；留空则请求体不带 model" />
+        </el-form-item>
         <el-form-item label="接口地址" required>
           <el-input v-model="apiForm.api_url" placeholder="https://..." />
         </el-form-item>
@@ -134,11 +139,24 @@
             直接取图时从生成响应取图片 URL；轮询取图时从查询接口响应取图片 URL。
           </div>
         </el-form-item>
+        <el-form-item v-if="apiForm.kind === 'vlm'" label="图片发送方式">
+          <el-radio-group v-model="apiForm.image_mode">
+            <el-radio label="url">URL 直传</el-radio>
+            <el-radio label="base64">Base64 内联</el-radio>
+          </el-radio-group>
+          <div class="muted" style="margin-top: 4px; line-height: 1.6">
+            模型服务访问不到图片地址时选 Base64：平台先下载图片，再以 data URL 内联发送。
+          </div>
+        </el-form-item>
         <el-form-item v-if="apiForm.kind === 't2i'" label="取图方式">
           <el-radio-group v-model="apiForm.result_mode">
             <el-radio label="direct">直接取生成响应</el-radio>
             <el-radio label="poll">轮询查询接口</el-radio>
+            <el-radio label="fixed">固定图（用例预置）</el-radio>
           </el-radio-group>
+          <div class="muted" style="margin-top: 4px; line-height: 1.6">
+            固定图模式不请求生图接口：优先使用用例的固定生成图，未配置时用参考图，适合只验证打分模型。
+          </div>
         </el-form-item>
         <template v-if="apiForm.kind === 't2i' && apiForm.result_mode === 'poll'">
           <el-form-item label="任务标识路径">
@@ -233,10 +251,17 @@ const apiVisible = ref(false)
 const pingVisible = ref(false)
 const pingResult = ref({})
 
+function resultModeLabel(mode) {
+  if (mode === 'poll') return '轮询查询'
+  if (mode === 'fixed') return '固定图'
+  return '响应直取'
+}
+
 const emptyApi = () => ({
   id: null,
   kind: 't2i',
   name: '',
+  model_name: '',
   api_url: '',
   auth_header: 'Authorization',
   auth_prefix: 'Bearer ',
@@ -244,6 +269,7 @@ const emptyApi = () => ({
   extra_headers: '',
   request_template: '',
   response_path: '',
+  image_mode: 'url',
   result_mode: 'direct',
   gen_id_path: '',
   poll_url: '',

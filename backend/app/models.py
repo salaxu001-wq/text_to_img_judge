@@ -45,8 +45,15 @@ class TestCase(Base):
     case_type = Column(String(32), default="normal")
     assertions = Column(Text, default="")
     ref_img_url = Column(String(1024), default="")
+    # 固定图模式下的生成图；为空则回退到参考图
+    fixed_img_url = Column(String(1024), default="")
+    # 人工标注：断言结果数组（与断言顺序对齐）与三维期望档位
+    expected_assertions = Column(Text, default="")
+    expected_levels = Column(Text, default="")
     expect_note = Column(Text, default="")
     evaluator_version_id = Column(Integer, index=True)
+    # 软删除：历史结果仍引用该用例，只从评测集列表隐藏
+    is_deleted = Column(Boolean, default=False)
     created_at = Column(DateTime, default=_now)
 
 
@@ -99,6 +106,7 @@ class ApiConfig(Base):
     id = Column(Integer, primary_key=True)
     kind = Column(String(16), index=True, nullable=False)
     name = Column(String(128), nullable=False)
+    model_name = Column(String(128), default="")
     api_url = Column(String(1024), nullable=False)
     auth_header = Column(String(64), default="Authorization")
     auth_prefix = Column(String(64), default="Bearer ")
@@ -106,6 +114,8 @@ class ApiConfig(Base):
     extra_headers = Column(Text, default="")
     request_template = Column(Text, default="")
     response_path = Column(String(256), default="")
+    # 打分时图片发送方式：url 直传地址；base64 先下载再内联
+    image_mode = Column(String(16), default="url")
     # 取图方式：direct 直接取生成响应；poll 先拿任务标识再轮询查询接口
     result_mode = Column(String(16), default="direct")
     gen_id_path = Column(String(256), default="")

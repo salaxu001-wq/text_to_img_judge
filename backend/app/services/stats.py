@@ -18,6 +18,93 @@ def _case_map(db: Session, rows: list[TestResult]) -> dict[int, TestCase]:
     return {case.id: case for case in found}
 
 
+def _agreement(pairs: list[tuple[str, str]]) -> dict | None:
+    """一致率与 Cohen's kappa；无标注对时返回 None。"""
+    total = len(pairs)
+    if not total:
+        return None
+    agree = sum(1 for expected, actual in pairs if expected == actual)
+    labels = {value for pair in pairs for value in pair}
+    observed = agree / total
+    expected_rate = 0.0
+    for label in labels:
+        expected_share = sum(1 for expected, _ in pairs if expected == label) / total
+        actual_share = sum(1 for _, actual in pairs if actual == label) / total
+        expected_rate += expected_share * actual_share
+    kappa = 1.0 if expected_rate >= 1 else (observed - expected_rate) / (1 - expected_rate)
+    return {
+        "total": total,
+        "agree": agree,
+        "agreement": round(observed * 100, 1),
+        "kappa": round(kappa, 3),
+    }
+
+
+def _annotation_stats(valid: list[TestResult], cases: dict[int, TestCase]) -> dict:
+    assertion_pairs: list[tuple[str, str]] = []
+    dimension_pairs: dict[str, list[tuple[str, str]]] = {
+        dim: [] for dim in DIMENSIONS
+    }
+    annotated_cases = 0
+
+    for row in valid:
+        case = cases.get(row.case_id)
+        if case is None:
+            continue
+        expected_assertions = load_json(case.expected_assertions, [])
+        expected_levels = load_json(case.expected_levels, {})
+        if not isinstance(expected_assertions, list):
+            expected_assertions = []
+        if not isinstance(expected_levels, dict):
+            expected_levels = {}
+
+        actual_assertions = load_json(row.assertions_raw, [])
+        actual_levels = load_json(row.score_detail, {})
+        if not isinstance(actual_assertions, list):
+            actual_assertions = []
+        if not isinstance(actual_levels, dict):
+            actual_levels = {}
+
+        has_assert = any(value in ("pass", "fail") for value in expected_assertions)
+        has_level = any(expected_levels.get(dim) in LEVELS for dim in DIMENSIONS)
+        if not (has_assert or has_level):
+            continue
+        annotated_cases += 1
+
+        for index, expected in enumerate(expected_assertions):
+            if expected not in ("pass", "fail") or index >= len(actual_assertions):
+                continue
+            item = actual_assertions[index]
+            if not isinstance(item, dict):
+                continue
+            actual = item.get("result")
+            if actual in ("pass", "fail"):
+                assertion_pairs.append((expected, actual))
+
+        for dim in DIMENSIONS:
+            expected = expected_levels.get(dim)
+            actual = actual_levels.get(dim)
+            if expected in LEVELS and actual in LEVELS:
+                dimension_pairs[dim].append((expected, actual))
+
+    dimensions = {}
+    for dim, pairs in dimension_pairs.items():
+        result = _agreement(pairs)
+        if result is not None:
+            dimensions[dim] = result
+
+    all_dimension_pairs = [
+        pair for pairs in dimension_pairs.values() for pair in pairs
+    ]
+    return {
+        "annotated_cases": annotated_cases,
+        "total_cases": len(valid),
+        "assertions": _agreement(assertion_pairs),
+        "dimensions": dimensions,
+        "dimensions_overall": _agreement(all_dimension_pairs),
+    }
+
+
 def build_stat(db: Session, task: TestTask) -> dict:
     rows = (
         db.query(TestResult)
@@ -181,6 +268,7 @@ def build_stat(db: Session, task: TestTask) -> dict:
                 for row in danger
             ],
         },
+        "annotation": _annotation_stats(valid, cases),
         "thresholds": thresholds,
         "verdict": {"checks": checks, "release": all(check["ok"] for check in checks)},
     }

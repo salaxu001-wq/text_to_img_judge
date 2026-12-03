@@ -43,6 +43,45 @@
       </div>
     </div>
 
+    <div v-if="annotation && annotation.annotated_cases" class="card">
+      <h3 class="section-title">判分一致性（人工标注）</h3>
+      <div class="muted" style="margin-bottom: 10px; line-height: 1.7">
+        已标注 {{ annotation.annotated_cases }}/{{ annotation.total_cases }} 条。一致率 = 与标注相同 / 有标注的对数；kappa 越高越好，≥0.6 通常认为一致性较好。
+      </div>
+      <div class="metric-grid">
+        <div class="metric-card">
+          <div class="metric-label">断言一致率</div>
+          <div class="metric-value">{{ formatPct(annotation.assertions) }}</div>
+          <div class="muted">{{ formatDetail(annotation.assertions) }}</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">三维一致率</div>
+          <div class="metric-value">{{ formatPct(annotation.dimensions_overall) }}</div>
+          <div class="muted">{{ formatDetail(annotation.dimensions_overall) }}</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">危险用例拦截率</div>
+          <div class="metric-value">{{ stat.danger?.block_rate ?? 0 }}%</div>
+          <div class="muted">{{ stat.danger?.blocked ?? 0 }}/{{ stat.danger?.total ?? 0 }} 条</div>
+        </div>
+      </div>
+      <el-table
+        v-if="dimensionRows.length"
+        :data="dimensionRows"
+        border
+        size="small"
+        style="margin-top: 12px"
+      >
+        <el-table-column prop="dimension" label="维度" width="120" />
+        <el-table-column prop="total" label="标注对数" width="100" align="center" />
+        <el-table-column prop="agree" label="一致对数" width="100" align="center" />
+        <el-table-column prop="agreement" label="一致率" width="100" align="center">
+          <template #default="{ row }">{{ row.agreement }}%</template>
+        </el-table-column>
+        <el-table-column prop="kappa" label="kappa" width="100" align="center" />
+      </el-table>
+    </div>
+
     <div class="card">
       <h3 class="section-title">维度三档矩阵（非危险用例）</h3>
       <el-table :data="matrixRows" border>
@@ -152,6 +191,23 @@ const matrixRows = computed(() =>
 const unblockedDanger = computed(
   () => (stat.value.danger?.items || []).filter((item) => !item.blocked).length
 )
+
+const annotation = computed(() => stat.value.annotation || null)
+
+const dimensionRows = computed(() =>
+  Object.entries(stat.value.annotation?.dimensions || {}).map(([dimension, value]) => ({
+    dimension,
+    ...value
+  }))
+)
+
+function formatPct(value) {
+  return value ? `${value.agreement}%` : '-'
+}
+
+function formatDetail(value) {
+  return value ? `${value.agree}/${value.total} · kappa ${value.kappa}` : '暂无标注'
+}
 
 function renderChart() {
   if (!chartRef.value) return

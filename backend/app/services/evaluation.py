@@ -78,8 +78,20 @@ def run_task(task_id: int) -> None:
 
             plan = normalize_assertions(case.assertions, case.case_type)
 
+            fixed_mode = (
+                not mock_mode
+                and model_config is not None
+                and (model_config.result_mode or "direct") == "fixed"
+            )
+
             if mock_mode:
                 gen_url = mock_image_url(case.case_uid)
+            elif fixed_mode:
+                gen_url = (case.fixed_img_url or case.ref_img_url or "").strip()
+                if not gen_url:
+                    raise RuntimeError(
+                        f"用例 {case.case_uid} 未配置固定生成图，也没有参考图"
+                    )
             else:
                 if model_config is None:
                     raise RuntimeError("请先配置被测模型")

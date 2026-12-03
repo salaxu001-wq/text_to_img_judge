@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.config import DEFAULT_DANGER_BLOCK_RATE, DEFAULT_PASS_SCORE, ENGINE_VERSION
 from app.database import SessionLocal
-from app.models import ApiConfig, EvaluatorVersion, SystemSetting, init_db
+from app.models import ApiConfig, EvaluatorVersion, SystemSetting, TestCase, init_db
 from app.routers import apis, cases, evaluators, system, tasks
 
 logging.basicConfig(
@@ -73,6 +75,15 @@ def seed_defaults() -> None:
         )
         db.query(ApiConfig).filter(ApiConfig.poll_timeout.is_(None)).update(
             {"poll_timeout": 60}
+        )
+        db.query(ApiConfig).filter(ApiConfig.model_name.is_(None)).update(
+            {"model_name": ""}
+        )
+        db.query(ApiConfig).filter(ApiConfig.image_mode.is_(None)).update(
+            {"image_mode": "url"}
+        )
+        db.query(TestCase).filter(TestCase.is_deleted.is_(None)).update(
+            {"is_deleted": False}
         )
 
         if db.query(ApiConfig).count() == 0:
@@ -143,6 +154,11 @@ app.add_middleware(
 
 for module in (system, apis, evaluators, cases, tasks):
     app.include_router(module.router)
+
+# 用例图片本地托管：/media/... 供前端展示与判分模型下载
+MEDIA_DIR = Path(__file__).resolve().parent / "media"
+MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/media", StaticFiles(directory=str(MEDIA_DIR)), name="media")
 
 
 @app.get("/")

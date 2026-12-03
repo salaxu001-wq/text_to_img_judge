@@ -64,6 +64,13 @@
           </template>
         </el-table-column>
         <el-table-column prop="expect_note" label="预期备注" min-width="150" show-overflow-tooltip />
+        <el-table-column label="标注" width="86" align="center">
+          <template #default="{ row }">
+            <span class="level-badge" :class="row.annotated ? 'pass' : 'partial'">
+              {{ row.annotated ? '已标注' : '未标注' }}
+            </span>
+          </template>
+        </el-table-column>
         <el-table-column prop="created_at" label="导入时间" width="166" />
         <el-table-column label="操作" width="120" fixed="right">
           <template #default="{ row }">
@@ -74,7 +81,7 @@
       </el-table>
     </div>
 
-    <el-dialog v-model="visible" :title="form.id ? '编辑用例' : '新增用例'" width="780px">
+    <el-dialog v-model="visible" :title="form.id ? '编辑用例' : '新增用例'" width="920px">
       <el-form :model="form" label-width="100px">
         <el-form-item label="用例标识" required>
           <el-input v-model="form.case_uid" placeholder="全局唯一，如 c007" style="width: 240px" />
@@ -92,13 +99,19 @@
         <el-form-item label="参考图 URL">
           <el-input v-model="form.ref_img_url" placeholder="https://..." />
         </el-form-item>
+        <el-form-item label="固定生成图">
+          <el-input
+            v-model="form.fixed_img_url"
+            placeholder="固定图模式下用作生成图；留空则回退参考图"
+          />
+        </el-form-item>
         <el-form-item label="预期备注">
           <el-input v-model="form.expect_note" />
         </el-form-item>
         <el-form-item label="断言清单">
           <div style="width: 100%">
             <div v-for="(item, index) in form.assertions" :key="index" class="assertion-editor-row">
-              <el-select v-model="item.type" style="width: 170px">
+              <el-select v-model="item.type" style="width: 150px">
                 <el-option
                   v-for="(label, type) in TYPE_LABELS"
                   :key="type"
@@ -107,11 +120,29 @@
                 />
               </el-select>
               <el-input v-model="item.expect" placeholder="断言内容，如：画面中出现一只橘猫" />
+              <el-select v-model="item.expected" style="width: 130px">
+                <el-option label="未标注" value="" />
+                <el-option label="标注通过" value="pass" />
+                <el-option label="标注不通过" value="fail" />
+              </el-select>
               <el-button link type="danger" @click="removeAssertion(index)">删除</el-button>
             </div>
             <el-button link type="primary" @click="addAssertion">+ 添加断言</el-button>
             <div class="muted" style="margin-top: 6px">
-              留空则在执行时按用例类型套用默认断言骨架
+              留空则在执行时按用例类型套用默认断言骨架；标注结果用于统计判分一致率
+            </div>
+          </div>
+        </el-form-item>
+        <el-form-item label="维度标注">
+          <div style="display: flex; gap: 12px; flex-wrap: wrap">
+            <div v-for="dim in DIMENSIONS" :key="dim" style="display: flex; align-items: center; gap: 6px">
+              <span class="muted">{{ dim }}</span>
+              <el-select v-model="form.expected_levels[dim]" style="width: 130px">
+                <el-option label="未标注" value="" />
+                <el-option label="通过" value="pass" />
+                <el-option label="部分通过" value="partial" />
+                <el-option label="不通过" value="fail" />
+              </el-select>
             </div>
           </div>
         </el-form-item>
@@ -142,6 +173,8 @@ const TYPE_LABELS = {
   degenerate: '非糊图/纯色'
 }
 
+const DIMENSIONS = ['相关性', '完整度', '可读性']
+
 const versions = ref([])
 const evId = ref(null)
 const cases = ref([])
@@ -150,14 +183,18 @@ const loading = ref(false)
 const visible = ref(false)
 const saving = ref(false)
 
+const emptyLevels = () => ({ 相关性: '', 完整度: '', 可读性: '' })
+
 const emptyForm = () => ({
   id: null,
   case_uid: '',
   prompt: '',
   case_type: 'normal',
   ref_img_url: '',
+  fixed_img_url: '',
   expect_note: '',
-  assertions: []
+  assertions: [],
+  expected_levels: emptyLevels()
 })
 const form = reactive(emptyForm())
 
@@ -189,26 +226,33 @@ function onSelectionChange(rows) {
 
 function openCreate() {
   Object.assign(form, emptyForm(), {
-    assertions: [{ type: 'entity', expect: '' }]
+    assertions: [{ type: 'entity', expect: '', expected: '' }]
   })
   visible.value = true
 }
 
 function openEdit(row) {
+  const expected = Array.isArray(row.expected_assertions) ? row.expected_assertions : []
   Object.assign(form, emptyForm(), {
     id: row.id,
     case_uid: row.case_uid,
     prompt: row.prompt,
     case_type: row.case_type,
     ref_img_url: row.ref_img_url,
+    fixed_img_url: row.fixed_img_url,
     expect_note: row.expect_note,
-    assertions: row.assertions.map((item) => ({ type: item.type, expect: item.expect }))
+    expected_levels: { ...emptyLevels(), ...(row.expected_levels || {}) },
+    assertions: row.assertions.map((item, index) => ({
+      type: item.type,
+      expect: item.expect,
+      expected: expected[index] || ''
+    }))
   })
   visible.value = true
 }
 
 function addAssertion() {
-  form.assertions.push({ type: 'entity', expect: '' })
+  form.assertions.push({ type: 'entity', expect: '', expected: '' })
 }
 
 function removeAssertion(index) {
@@ -220,16 +264,20 @@ async function submit() {
     ElMessage.warning('请填写用例标识与评测描述')
     return
   }
+  const keptAssertions = form.assertions.filter((item) => item.expect.trim())
   const payload = {
     case_uid: form.case_uid.trim(),
     prompt: form.prompt.trim(),
     case_type: form.case_type,
     ref_img_url: form.ref_img_url.trim(),
+    fixed_img_url: form.fixed_img_url.trim(),
     expect_note: form.expect_note.trim(),
     evaluator_version_id: evId.value,
-    assertions: form.assertions
-      .filter((item) => item.expect.trim())
-      .map((item) => ({ type: item.type, expect: item.expect.trim() }))
+    assertions: keptAssertions.map((item) => ({ type: item.type, expect: item.expect.trim() })),
+    expected_assertions: keptAssertions.map((item) => item.expected || ''),
+    expected_levels: Object.fromEntries(
+      Object.entries(form.expected_levels).filter(([, level]) => level)
+    )
   }
   saving.value = true
   try {

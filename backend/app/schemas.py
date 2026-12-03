@@ -8,6 +8,7 @@ from pydantic import BaseModel
 class ApiConfigIn(BaseModel):
     kind: str
     name: str
+    model_name: Optional[str] = ""
     api_url: str
     auth_header: Optional[str] = "Authorization"
     auth_prefix: Optional[str] = "Bearer "
@@ -15,6 +16,7 @@ class ApiConfigIn(BaseModel):
     extra_headers: Optional[str] = ""
     request_template: Optional[str] = ""
     response_path: Optional[str] = ""
+    image_mode: Optional[str] = "url"
     result_mode: Optional[str] = "direct"
     gen_id_path: Optional[str] = ""
     poll_url: Optional[str] = ""
@@ -44,6 +46,9 @@ class CaseIn(BaseModel):
     case_type: str = "normal"
     assertions: Any = ""
     ref_img_url: str = ""
+    fixed_img_url: str = ""
+    expected_assertions: Any = ""
+    expected_levels: Any = ""
     expect_note: str = ""
     evaluator_version_id: int
 

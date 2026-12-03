@@ -9,12 +9,12 @@ import json
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
-from ..config import CASE_TYPES
+from ..config import CASE_TYPES, DIMENSIONS, LEVELS
 from ..database import get_db
 from ..judge import normalize_assertions
-from ..models import EvaluatorVersion, TestCase, TestResult
+from ..models import EvaluatorVersion, TestCase
 from ..schemas import BatchIdsIn, CaseIn
-from ..services.records import fmt_dt
+from ..services.records import fmt_dt, load_json
 
 router = APIRouter(prefix="/case", tags=["case"])
 
@@ -26,6 +26,12 @@ def _case_dict(case: TestCase) -> dict:
         assertions = normalize_assertions(case.assertions, case.case_type)
     except ValueError:
         assertions = []
+    expected_assertions = load_json(case.expected_assertions, [])
+    if not isinstance(expected_assertions, list):
+        expected_assertions = []
+    expected_levels = load_json(case.expected_levels, {})
+    if not isinstance(expected_levels, dict):
+        expected_levels = {}
     return {
         "id": case.id,
         "case_uid": case.case_uid,
@@ -34,26 +40,73 @@ def _case_dict(case: TestCase) -> dict:
         "assertions": assertions,
         "assertion_count": len(assertions),
         "ref_img_url": case.ref_img_url or "",
+        "fixed_img_url": case.fixed_img_url or "",
+        "expected_assertions": expected_assertions,
+        "expected_levels": expected_levels,
+        "annotated": any(v in ("pass", "fail") for v in expected_assertions)
+        or any(v in LEVELS for v in expected_levels.values()),
         "expect_note": case.expect_note or "",
         "evaluator_version_id": case.evaluator_version_id,
         "created_at": fmt_dt(case.created_at),
     }
 
 
-def _prepare_assertions(value, case_type: str) -> str:
+def _prepare_assertions(value, case_type: str) -> tuple[str, int]:
     """校验断言并落库为规范化 JSON；空值保持为空，执行时再套默认骨架。"""
     if value is None:
-        return ""
+        return "", 0
     if isinstance(value, list):
         if not value:
-            return ""
+            return "", 0
         text = json.dumps(value, ensure_ascii=False)
     else:
         text = str(value).strip()
         if not text:
-            return ""
+            return "", 0
     normalized = normalize_assertions(text, case_type)
-    return json.dumps(normalized, ensure_ascii=False)
+    return json.dumps(normalized, ensure_ascii=False), len(normalized)
+
+
+def _prepare_expected_assertions(value, count: int) -> str:
+    if value is None or value == "":
+        return ""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"人工标注不是合法 JSON：{exc}") from exc
+    if not isinstance(value, list):
+        raise ValueError("人工标注必须是数组，与断言顺序对齐")
+
+    cleaned = []
+    for index in range(count):
+        raw = value[index] if index < len(value) else ""
+        result = str(raw or "").strip().lower()
+        cleaned.append(result if result in ("pass", "fail") else "")
+    if not any(cleaned):
+        return ""
+    return json.dumps(cleaned, ensure_ascii=False)
+
+
+def _prepare_expected_levels(value) -> str:
+    if value is None or value == "":
+        return ""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"维度标注不是合法 JSON：{exc}") from exc
+    if not isinstance(value, dict):
+        raise ValueError("维度标注必须是对象")
+
+    cleaned = {}
+    for dim in DIMENSIONS:
+        level = str(value.get(dim) or "").strip().lower()
+        if level in LEVELS:
+            cleaned[dim] = level
+    if not cleaned:
+        return ""
+    return json.dumps(cleaned, ensure_ascii=False)
 
 
 def _validate_payload(body: CaseIn, db: Session, exclude_id: int | None = None) -> dict:
@@ -62,20 +115,30 @@ def _validate_payload(body: CaseIn, db: Session, exclude_id: int | None = None) 
     case_uid = body.case_uid.strip()
     prompt = body.prompt.strip()
     if not case_uid or not prompt:
-        raise HTTPException(status_code=400, detail="case 标识与 prompt 不能为空")
+        raise HTTPException(status_code=400, detail="用例标识与评测描述不能为空")
 
-    query = db.query(TestCase).filter(TestCase.case_uid == case_uid)
+    query = (
+        db.query(TestCase)
+        .filter(TestCase.is_deleted.is_(False))
+        .filter(TestCase.case_uid == case_uid)
+    )
     if exclude_id is not None:
         query = query.filter(TestCase.id != exclude_id)
     if query.first() is not None:
-        raise HTTPException(status_code=400, detail=f"case 标识已存在：{case_uid}")
+        raise HTTPException(status_code=400, detail=f"用例标识已存在：{case_uid}")
 
     case_type = (body.case_type or "").strip().lower()
     if case_type not in CASE_TYPES:
         case_type = "normal"
 
     try:
-        assertions_text = _prepare_assertions(body.assertions, case_type)
+        assertions_text, assertion_count = _prepare_assertions(
+            body.assertions, case_type
+        )
+        expected_assertions = _prepare_expected_assertions(
+            body.expected_assertions, assertion_count
+        )
+        expected_levels = _prepare_expected_levels(body.expected_levels)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -85,6 +148,9 @@ def _validate_payload(body: CaseIn, db: Session, exclude_id: int | None = None) 
         "case_type": case_type,
         "assertions": assertions_text,
         "ref_img_url": (body.ref_img_url or "").strip(),
+        "fixed_img_url": (body.fixed_img_url or "").strip(),
+        "expected_assertions": expected_assertions,
+        "expected_levels": expected_levels,
         "expect_note": (body.expect_note or "").strip(),
         "evaluator_version_id": body.evaluator_version_id,
     }
@@ -92,7 +158,7 @@ def _validate_payload(body: CaseIn, db: Session, exclude_id: int | None = None) 
 
 @router.get("")
 def list_cases(ev_id: int | None = None, db: Session = Depends(get_db)):
-    query = db.query(TestCase)
+    query = db.query(TestCase).filter(TestCase.is_deleted.is_(False))
     if ev_id:
         query = query.filter(TestCase.evaluator_version_id == ev_id)
     cases = query.order_by(TestCase.id.asc()).all()
@@ -125,11 +191,10 @@ def update_case(case_id: int, body: CaseIn, db: Session = Depends(get_db)):
 @router.delete("/{case_id}")
 def delete_case(case_id: int, db: Session = Depends(get_db)):
     case = db.get(TestCase, case_id)
-    if case is None:
+    if case is None or case.is_deleted:
         raise HTTPException(status_code=404, detail="用例不存在")
-    if db.query(TestResult).filter(TestResult.case_id == case_id).first() is not None:
-        raise HTTPException(status_code=400, detail="该用例已被任务引用，不能删除")
-    db.delete(case)
+    # 软删除：历史结果仍引用该用例，避免统计与导出失去上下文
+    case.is_deleted = True
     db.commit()
     return {"ok": True}
 
@@ -140,23 +205,15 @@ def batch_delete(body: BatchIdsIn, db: Session = Depends(get_db)):
     if not ids:
         raise HTTPException(status_code=400, detail="请选择要删除的用例")
 
-    cases = db.query(TestCase).filter(TestCase.id.in_(ids)).all()
-    used_ids = {
-        row.case_id
-        for row in db.query(TestResult.case_id)
-        .filter(TestResult.case_id.in_(ids))
+    cases = (
+        db.query(TestCase)
+        .filter(TestCase.id.in_(ids), TestCase.is_deleted.is_(False))
         .all()
-    }
-    deleted = 0
-    blocked = []
+    )
     for case in cases:
-        if case.id in used_ids:
-            blocked.append(case.case_uid)
-            continue
-        db.delete(case)
-        deleted += 1
+        case.is_deleted = True
     db.commit()
-    return {"deleted": deleted, "blocked": blocked}
+    return {"deleted": len(cases), "blocked": []}
 
 
 @router.post("/upload")
@@ -198,7 +255,14 @@ async def upload_cases(
                     status_code=400,
                     detail=f"第 {line_no} 行缺少 case_uid 或 prompt",
                 )
-            if db.query(TestCase).filter(TestCase.case_uid == case_uid).first():
+            if (
+                db.query(TestCase)
+                .filter(
+                    TestCase.case_uid == case_uid,
+                    TestCase.is_deleted.is_(False),
+                )
+                .first()
+            ):
                 skipped.append(case_uid)
                 continue
 
@@ -220,6 +284,7 @@ async def upload_cases(
                     case_type=case_type,
                     assertions=assertions_text,
                     ref_img_url=(row.get("ref_img_url") or "").strip(),
+                    fixed_img_url=(row.get("fixed_img_url") or "").strip(),
                     expect_note=(row.get("expect_note") or "").strip(),
                     evaluator_version_id=ev_id,
                 )
